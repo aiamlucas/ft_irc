@@ -14,12 +14,12 @@
 #include "Handlers.hpp"
 #include "colors.hpp"
 
+extern volatile sig_atomic_t server_running;
+
 /*
 Next :
-- Switch SERVER_RUNNING to false when signal received,
+- Switch server_running to false when signal received,
         to quit the program properly
-
-- Sigaction SERVER_RUNNING
 
 TEST COMMANDS FROM TERMINAL :
 echo "Salut Poulette !" | nc 127.0.0.1 55555
@@ -111,12 +111,13 @@ bool Server::listenSetUp() {
 void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
-    while (SERVER_RUNNING) {
+    while (server_running) {
         // Man poll : "negative value in timeout means an infinite timeout"
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
-                 -1) == SYSCALL_ERROR) {
-            cerr << CL_RED << "poll failed - Error : " << strerror(errno)
+                 1000) == SYSCALL_ERROR) {
+            cerr << CL_RED << "server_running status : " << server_running
                  << RESET << endl;
+            break;
         } else {
             // poll.h : #define POLLIN		0x001 = There is data to read
             if (_pollfdParty[0].revents & POLLIN)
@@ -133,6 +134,7 @@ void Server::pollAndAccept() {
         // Rethink function wording (camel case only)
         parsePollfds_n_receive();
     }
+    closeBeforeExit();
 }
 
 void Server::acceptNewClient() {
@@ -399,7 +401,13 @@ std::vector<pollfd>::iterator Server::removeClient(int ClientSocket) {
     return nextClientSocket;
 }
 
+// Close all opened sockets & FDs
 void Server::closeBeforeExit() {
-    close(_listeningSocketFD);
-    // Close all opened sockets & FDs
+    if (_pollfdParty.empty()) return;
+
+    for (std::vector<pollfd>::iterator it = (_pollfdParty.begin());
+         it != _pollfdParty.end(); it++) {
+        close((*it).fd);
+    }
+    _pollfdParty.clear();
 }

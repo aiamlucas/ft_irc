@@ -3,17 +3,15 @@
 
 #include <netinet/in.h>  // sockaddr_in
 #include <poll.h>        // pollfd
+#include <signal.h>
 
 #include <map>
 #include <string>  // std::string_password
 #include <vector>
-#include <signal.h>
 
 #include "Client.hpp"
 
 #define SYSCALL_ERROR -1
-#define volatile sig_atomic_t server_running true
-// #define SERVER_RUNNING true
 
 class Server {
 private:
