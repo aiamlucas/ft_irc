@@ -17,14 +17,7 @@
 extern volatile sig_atomic_t server_running;
 
 /*
-Next :
-- Switch server_running to false when signal received,
-        to quit the program properly
-
-TEST COMMANDS FROM TERMINAL :
-echo "Salut Poulette !" | nc 127.0.0.1 55555
-echo "Salut Poulette !" | nc -C 127.0.0.1 55555
-echo "NICK X\r\nNICK Y\r\nNIC" | nc 127.0.0.1 55555
+TEST COMMAND FROM TERMINAL :
 nc 127.0.0.1 55555 < file.txt
 */
 
@@ -211,8 +204,6 @@ void Server::parsePollfds_n_receive() {
                 }
             }
         }
-        // if using more macros than POLLIN & POLLOUT,
-        // add them to setUpNewSocket() ?
         // POLLERR = Error condition
         // POLLHUP = Hung up (Full list in poll.h)
         else if (((*it).revents & POLLERR) || ((*it).revents & POLLHUP)) {
@@ -225,20 +216,12 @@ void Server::parsePollfds_n_receive() {
     }
 }
 
-//  The missing part is to send the _outBuffer to the socket of the client
+//  Send the _outBuffer to the socket of the client
 //  and to remove the bytes that were already sent.
 std::vector<pollfd>::iterator Server::sendOutBuffer(
     int ClientSocket, std::vector<pollfd>::iterator currentPos,
     std::map<int, Client>::iterator currentClientInstance) {
-    /*
-        TO DO :
-                n = send(fd, début du carnet, taille du carnet, 0)
-                si n > 0 : eraseOutBuffer(n)        (le reste attend le prochain
-       tour) si le carnet est maintenant vide : éteindre POLLOUT Rappelle-toi
-       les interrupteurs : events |= POLLOUT allume, et pour éteindre il faut &=
-       avec le complément (~POLLOUT).
-                */
-    // Switch POLLOUT on (Not sure, to test)
+    // Switch POLLOUT off
     (*currentPos).events |= POLLOUT;
     const std::string& outBuff = (*currentClientInstance).second.getOutBuffer();
     int sizeToSend = outBuff.size();
@@ -273,11 +256,9 @@ std::vector<pollfd>::iterator Server::receive_n_sendToParsing(
     char buffer[10000] = {0};
     // Flag MSG_DONTWAIT enables nonblocking operation but
     // used fcntl() instead
-    // Change arg 3 to buffer size (right above)
+    // arg 3 must be buffer size
     bytesReceived = recv(ClientSocket, &buffer, 10000, 0);
 
-    // If client sends something else, it doesn't print because server is
-    // waiting for a new connection - Fix that
     if (bytesReceived == -1)
     // Subject : After recv(),you must not rely on errno to decide what to
     // do next (for instance, reading again after errno == EAGAIN). Doing so
@@ -295,10 +276,7 @@ std::vector<pollfd>::iterator Server::receive_n_sendToParsing(
         return (removeClient(ClientSocket));
     }
 
-    // std::map<int, Client>::iterator currentClientInstance =
-    //     _clientsParty.find(ClientSocket);
-    // // Client not found (edge case, low probability) :
-    // if (currentClientInstance == _clientsParty.end()) return currentPos;
+    // Client not found (edge case, low probability) :
     std::map<int, Client>::iterator currentClientInstance;
     if ((currentClientInstance = findCurrentClientInstance(ClientSocket)) ==
         _clientsParty.end())
