@@ -203,9 +203,12 @@ void Server::parsePollfds_n_receive() {
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
             it = receive_n_sendToParsing((*it).fd, it);
-            if ((*currentClientInstance).second.hasOutput()) {
-                // Is the return necessary here ?
-                it = sendOutBuffer((*it).fd, it, currentClientInstance);
+            // No fd has been closed, proceed normally
+            if (vecSiz == _pollfdParty.size()) {
+                if ((*currentClientInstance).second.hasOutput()) {
+                    // Is the return necessary here ?
+                    it = sendOutBuffer((*it).fd, it, currentClientInstance);
+                }
             }
         }
         // if using more macros than POLLIN & POLLOUT,
@@ -361,8 +364,6 @@ void Server::check_n_sendString(
                       << (*currentClientInstance).second.getOutBuffer() << "]\n"
                       << RESET;
         }
-        // TO DO : When should I erase the outBuffer ?
-        // (*currentClientInstance).second.eraseOutBuffer(how many bytes ?);
         // Clear temp for the next command
         tmp.clear();
         // Crop the buffer to keep what hasn't been sent yet
@@ -413,9 +414,7 @@ void Server::closeBeforeExit() {
 }
 
 // Serverstate functions
-ServerState& Server::getState() {
-    return _state;
-}
+ServerState& Server::getState() { return _state; }
 
 void Server::queueMessage(int fd, const std::string& msg) {
     std::map<int, Client>::iterator it = _clientsParty.find(fd);
