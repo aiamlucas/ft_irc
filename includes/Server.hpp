@@ -14,6 +14,8 @@
 
 #define SYSCALL_ERROR -1
 
+extern volatile sig_atomic_t g_ServerRunning;
+
 class Server {
 private:
     // Keep them private, otherwise anybody can copy a Server by accident.

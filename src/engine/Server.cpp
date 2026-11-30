@@ -14,8 +14,6 @@
 #include "Handlers.hpp"
 #include "colors.hpp"
 
-extern volatile sig_atomic_t server_running;
-
 /*
 TEST COMMAND FROM TERMINAL :
 nc 127.0.0.1 55555 < file.txt
@@ -104,11 +102,11 @@ bool Server::listenSetUp() {
 void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
-    while (server_running) {
+    while (g_ServerRunning) {
         // Man poll : "negative value in timeout means an infinite timeout"
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
-            cerr << CL_RED << "server_running status : " << server_running
+            cerr << CL_RED << "g_ServerRunning status : " << g_ServerRunning
                  << RESET << endl;
             break;
         } else {

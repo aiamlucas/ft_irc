@@ -9,7 +9,7 @@
 using std::cerr;
 using std::endl;
 
-volatile sig_atomic_t server_running = true;
+volatile sig_atomic_t g_ServerRunning = true;
 
 void sigHandler(int sigNumber);
 
@@ -41,6 +41,6 @@ int main(int argc, char* argv[]) {
 // SIGQUIT is 3 - Leave default
 void sigHandler(int sigNumber) {
     if (sigNumber == SIGINT) {
-        server_running = false;
+        g_ServerRunning = false;
     }
 }
