@@ -52,7 +52,7 @@ static void expectPasswordOk(Client& client, bool expected) {
 static void expectUsername(const Client& client, const std::string& expected) {
     g_total++;
     if (client.getUsername() == expected) {
-        std::cout << BOLD << "Username:: " << expected << RESET << std::endl;
+        std::cout << BOLD << "Username: " << expected << RESET << std::endl;
         return;
     }
     g_failed++;
@@ -61,9 +61,160 @@ static void expectUsername(const Client& client, const std::string& expected) {
               << " got: " << client.getUsername() << RESET << std::endl;
 }
 
-// commands partly tested: NICK and JOIN (only the missing parameter)
-// TODO: test NICK and JOIN when they are fully implemented
-int main() {
+static void testPing() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test PING 1: should answer with PONG and the same token");
+        Client client(4);
+        line = "PING oie";
+        expected = ":oipoulette PONG oipoulette :oie\r\n";
+        expectHandleLine(client, line, expected);
+    }
+    {
+        printTest(
+            "Test PING 2: in lowercase (should answer with PONG and same "
+            "token)");
+        Client client(4);
+        line = "ping oie";
+        expected = ":oipoulette PONG oipoulette :oie\r\n";
+        expectHandleLine(client, line, expected);
+    }
+    {
+        printTest("Test PING 3: without a token (461 not enough parameters)");
+        Client client(4);
+        line = "PING";
+        expected = ":oipoulette 461 * PING :Not enough parameters\r\n";
+        expectHandleLine(client, line, expected);
+    }
+    {
+        printTest("Test PING 4: two commands in a row from the same client");
+        Client client(4);
+        line = "PING oie";
+        expected = ":oipoulette PONG oipoulette :oie\r\n";
+        expectHandleLine(client, line, expected);
+
+        line = "PING hi";
+        expected = ":oipoulette PONG oipoulette :hi\r\n";
+        expectHandleLine(client, line, expected);
+    }
+}
+
+static void testNick() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test NICK 1: without a nickname (431 no nickname given)");
+        Client client(4);
+        line = "NICK";
+        expected = ":oipoulette 431 * :No nickname given\r\n";
+        expectHandleLine(client, line, expected);
+    }
+}
+
+static void testJoin() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test JOIN 1: without a channel (461 not enough parameters)");
+        Client client(4);
+        line = "JOIN";
+        expected = ":oipoulette 461 * JOIN :Not enough parameters\r\n";
+        expectHandleLine(client, line, expected);
+    }
+}
+
+static void testUnknowCommand() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test NOHANDLER 1: not in the lookup table (421)");
+        Client client(4);
+        line = "NOHANDLER";
+        expected = ":oipoulette 421 * NOHANDLER :Unknown command\r\n";
+        expectHandleLine(client, line, expected);
+    }
+}
+
+static void testPass() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test PASS 1: without a parameter (461, not accepted)");
+        Client client(4);
+        line = "PASS";
+        expected = ":oipoulette 461 * PASS :Not enough parameters\r\n";
+        expectHandleLine(client, line, expected);
+        expectPasswordOk(client, false);
+    }
+    {
+        printTest(
+            "Test PASS 2: with the wrong password (464, password not "
+            "accepted)");
+        Client client(4);
+        line = "PASS thispassinsnotcorrect";
+        expected = ":oipoulette 464 * :Password incorrect\r\n";
+        expectHandleLine(client, line, expected);
+        expectPasswordOk(client, false);
+    }
+    {
+        printTest("Test PASS 3: with the right password (no reply, accepted)");
+        Client client(4);
+        line = "PASS poulettepass";
+        expected = "";
+        expectHandleLine(client, line, expected);
+        expectPasswordOk(client, true);
+    }
+    {
+        printTest("Test PASS 4: when the client is already registered (462)");
+        Client client(4);
+        client.setPasswordOk();
+        client.setNickname("ssin");
+        client.setUsername("ssin");
+        line = "PASS poulettepass";
+        expected = ":oipoulette 462 ssin :You may not reregister\r\n";
+        expectHandleLine(client, line, expected);
+    }
+}
+
+static void testUser() {
+    std::string line;
+    std::string expected;
+
+    {
+        printTest("Test USER 1: without enough parameters (461)");
+        Client client(4);
+        line = "USER ssin";
+        expected = ":oipoulette 461 * USER :Not enough parameters\r\n";
+        expectHandleLine(client, line, expected);
+    }
+    {
+        printTest("Test USER 2: when the client is registered");
+        Client client(4);
+        client.setPasswordOk();
+        client.setNickname("ssin");
+        client.setUsername("ssin");
+        line = "USER ssin 0 * :Sara Sin";
+        expected = ":oipoulette 462 ssin :You may not reregister\r\n";
+        expectHandleLine(client, line, expected);
+        expectUsername(client, "ssin");
+    }
+    {
+        printTest("Test USER 3: with all parameters (no reply, username set)");
+        Client client(4);
+        line = "USER ssin 0 * :Sara Sin";
+        expected = "";
+        expectHandleLine(client, line, expected);
+        expectUsername(client, "ssin");
+    }
+}
+
+static void testRegistration() {
     std::string line;
     std::string expected;
 
@@ -87,124 +238,9 @@ int main() {
         ":" SERVER_NAME " " ERR_NOMOTD " ssin " ERR_NOMOTD_MSG "\r\n";
 
     {
-        printTest("Test 1: PING: should answer with PONG and the same token");
-        Client client(4);
-        line = "PING oie";
-        expected = ":oipoulette PONG oipoulette :oie\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
         printTest(
-            "Test 2: PING in lowercase (should answer with PONG and same "
-            "token)");
-        Client client(4);
-        line = "ping oie";
-        expected = ":oipoulette PONG oipoulette :oie\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 3: PING without a token (461 not enough parameters)");
-        Client client(4);
-        line = "PING";
-        expected = ":oipoulette 461 * PING :Not enough parameters\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 4: NICK without a nickname (431 no nickname given)");
-        Client client(4);
-        line = "NICK";
-        expected = ":oipoulette 431 * :No nickname given\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 5: JOIN without a channel (461 not enough parameters)");
-        Client client(4);
-        line = "JOIN";
-        expected = ":oipoulette 461 * JOIN :Not enough parameters\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 6: NOHANDLER, not in the lookup table (421)");
-        Client client(4);
-        line = "NOHANDLER";
-        expected = ":oipoulette 421 * NOHANDLER :Unknown command\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 7: two commands in a row from the same client");
-        Client client(4);
-        line = "PING oie";
-        expected = ":oipoulette PONG oipoulette :oie\r\n";
-        expectHandleLine(client, line, expected);
-
-        line = "PING hi";
-        expected = ":oipoulette PONG oipoulette :hi\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 8: PASS without a parameter (461, not accepted)");
-        Client client(4);
-        line = "PASS";
-        expected = ":oipoulette 461 * PASS :Not enough parameters\r\n";
-        expectHandleLine(client, line, expected);
-        expectPasswordOk(client, false);
-    }
-    {
-        printTest(
-            "Test 9: PASS with the wrong password (464, password not "
-            "accepted)");
-        Client client(4);
-        line = "PASS thispassinsnotcorrect";
-        expected = ":oipoulette 464 * :Password incorrect\r\n";
-        expectHandleLine(client, line, expected);
-        expectPasswordOk(client, false);
-    }
-    {
-        printTest("Test 10: PASS with the right password (no reply, accepted)");
-        Client client(4);
-        line = "PASS poulettepass";
-        expected = "";
-        expectHandleLine(client, line, expected);
-        expectPasswordOk(client, true);
-    }
-    {
-        printTest("Test 11: PASS when the client is already registered (462)");
-        Client client(4);
-        client.setPasswordOk();
-        client.setNickname("ssin");
-        client.setUsername("ssin");
-        line = "PASS poulettepass";
-        expected = ":oipoulette 462 ssin :You may not reregister\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 12: USER without enough parameters (461)");
-        Client client(4);
-        line = "USER ssin";
-        expected = ":oipoulette 461 * USER :Not enough parameters\r\n";
-        expectHandleLine(client, line, expected);
-    }
-    {
-        printTest("Test 13: USER when the client is registered");
-        Client client(4);
-        client.setPasswordOk();
-        client.setNickname("ssin");
-        client.setUsername("ssin");
-        line = "USER ssin 0 * :Sara Sin";
-        expected = ":oipoulette 462 ssin :You may not reregister\r\n";
-        expectHandleLine(client, line, expected);
-        expectUsername(client, "ssin");
-    }
-    {
-        printTest("Test 14: USER with all parameters (no reply, username set)");
-        Client client(4);
-        line = "USER ssin 0 * :Sara Sin";
-        expected = "";
-        expectHandleLine(client, line, expected);
-        expectUsername(client, "ssin");
-    }
-    {
-        printTest("Test 15: NICK completes the registration (welcome block)");
+            "Test REGISTRATION 1: NICK completes the registration (welcome "
+            "block)");
         // Situation:  client already sent PASS and USER,
         //             only nickname is missing
         // Action: NICK completes the registration
@@ -219,7 +255,9 @@ int main() {
         expectHandleLine(client, line, expected);
     }
     {
-        printTest("Test 16: USER completes the registration (welcome block)");
+        printTest(
+            "Test REGISTRATION 2: USER completes the registration (welcome "
+            "block)");
         // Situation: password and nickname are set, the username is missing.
         // Action: USER completes the registration.
         // Expected: the whole welcome block
@@ -232,7 +270,9 @@ int main() {
         expectHandleLine(client, line, expected);
     }
     {
-        printTest("Test 17: PASS completes the registration (welcome block)");
+        printTest(
+            "Test REGISTRATION 3: PASS completes the registration (welcome "
+            "block)");
         // Situation: nickname and username are set, the password is missing
         //            (some clients send PASS last).
         // Action: the right password completes the registration.
@@ -246,7 +286,8 @@ int main() {
         expectHandleLine(client, line, expected);
     }
     {
-        printTest("Test 18: NICK without the password (no welcome)");
+        printTest(
+            "Test REGISTRATION 4: NICK without the password (no welcome)");
         // Situation: only the username is set, the password is missing.
         // Action:  NICK, but the client is still not registered.
         // Expected: no output. The welcome must wait for the password.
@@ -258,7 +299,8 @@ int main() {
         expectHandleLine(client, line, expected);
     }
     {
-        printTest("Test 19: NICK after the welcome (no second welcome)");
+        printTest(
+            "Test REGISTRATION 5: NICK after the welcome (no second welcome)");
         // Situation: the client is registered and was already welcomed.
         //            setWelcomeOk is a shortcut for "the block was sent".
         // Action: the client changes its nickname.
@@ -273,6 +315,18 @@ int main() {
         expected = "";
         expectHandleLine(client, line, expected);
     }
+}
+
+// commands partly tested: NICK and JOIN (only the missing parameter)
+// TODO: test NICK and JOIN when they are fully implemented
+int main() {
+    testPing();
+    testNick();
+    testJoin();
+    testUnknowCommand();
+    testPass();
+    testUser();
+    testRegistration();
 
     std::cout << "\n"
               << (g_total - g_failed) << "/" << g_total << " tests passed"
