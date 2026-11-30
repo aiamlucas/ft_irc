@@ -3,6 +3,7 @@
 
 #include <netinet/in.h>  // sockaddr_in
 #include <poll.h>        // pollfd
+#include <signal.h>
 
 #include <map>
 #include <string>  // std::string_password
@@ -12,7 +13,8 @@
 #include "ServerState.hpp"
 
 #define SYSCALL_ERROR -1
-#define SERVER_RUNNING true
+
+extern volatile sig_atomic_t g_ServerRunning;
 
 class Server {
 private:
