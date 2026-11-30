@@ -28,11 +28,12 @@ static void welcomeIfRegistered(Client& client) {
 // a function pointer (calling through a lookup table)
 typedef void (*Handler)(Server&, Client&, const Message&);
 
-// a row in the lookup table (command name, handler function)
+// a row in the lookup table (command name, handler function, needsRegistration)
 // ex: {"JOIN", handleJoin}
 struct Command {
     const char* name;
     Handler handler;
+    bool needsRegistration;
 };
 
 // message should be: JOIN <#channel>
@@ -45,14 +46,15 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     // TODO: find or create the channel, add the client, tell the other members
     // that this client entered the channel
     std::string channelName = message.params[0];
-    
+
     server.getState().handleJoin(client.getFd(), channelName);
-    
+
     Channel* channel = server.getState().getChannel(channelName);
-    
+
     std::string joinMsg = ":" + client.prefix() + " JOIN " + channelName;
-    
-    std::vector<int> targets = channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+
+    std::vector<int> targets =
+        channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
     for (size_t i = 0; i < targets.size(); i++) {
         server.queueMessage(targets[i], joinMsg);
     }
@@ -125,8 +127,9 @@ static void handleUser(Server&, Client& client, const Message& message) {
 
 // lookup table
 static const Command commands[] = {
-    {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
-    {"PASS", handlePass}, {"USER", handleUser},
+    {"JOIN", handleJoin, true},  {"NICK", handleNick, false},
+    {"PING", handlePing, false}, {"PASS", handlePass, false},
+    {"USER", handleUser, false},
 };
 
 // finds the right command in the lookup table and calls its handler
@@ -138,6 +141,11 @@ void handleLine(Server& server, Client& client, const std::string& line) {
     const std::size_t numberOfRows = sizeof(commands) / sizeof(commands[0]);
     for (std::size_t i = 0; i < numberOfRows; i++) {
         if (message.command == commands[i].name) {
+            if (commands[i].needsRegistration && !client.isRegistered()) {
+                client.queue(numericReply(client, ERR_NOTREGISTERED,
+                                          ERR_NOTREGISTERED_MSG));
+                return;
+            }
             commands[i].handler(server, client, message);
             return;
         }

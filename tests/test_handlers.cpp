@@ -121,8 +121,18 @@ static void testJoin() {
     {
         printTest("Test JOIN 1: without a channel (461 not enough parameters)");
         Client client(4);
+        client.setPasswordOk();
+        client.setNickname("ssin");
+        client.setUsername("ssin");
         line = "JOIN";
-        expected = ":oipoulette 461 * JOIN :Not enough parameters\r\n";
+        expected = ":oipoulette 461 ssin JOIN :Not enough parameters\r\n";
+        expectHandleLine(client, line, expected);
+    }
+    {
+        printTest("Test JOIN 2: before the registration (451 not registered)");
+        Client client(4);
+        line = "JOIN #42";
+        expected = ":oipoulette 451 * :You have not registered\r\n";
         expectHandleLine(client, line, expected);
     }
 }
