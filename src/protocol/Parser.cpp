@@ -19,7 +19,7 @@
 // spaces are delimiters
 //
 // trailing is always the last param.
-// It starts with ':' as first char and it's includes the rest of line
+// It starts with ':' as first char and it includes the rest of line
 
 // without ':' there is no prefix (pos stays at 0)
 static void parsePrefix(const std::string& line, std::size_t& pos,
@@ -73,17 +73,11 @@ static void toUpper(std::string& str) {
             static_cast<char>(std::toupper(static_cast<unsigned char>(str[i])));
 }
 
-// TODO: message length limit => 512 bytes. Maybe truncate it in the engine!
-// See the issue on github: Message length limit (512 bytes) #5
-Message parseLine(const std::string& receivedLine) {
+// splits one line into prefix, command and parameters
+// the line comes from the engine without the "\r\n"
+Message parseLine(const std::string& line) {
     Message parsed;
     std::size_t pos = 0;
-
-    // storing the line without "\r\n"
-    // this is a temporary solution, maybe should take out the "\r\n" direct in
-    // the engine
-    const std::string line =
-        receivedLine.substr(0, receivedLine.find_first_of("\r\n"));
 
     parsePrefix(line, pos, parsed);
     if (!readWord(line, pos, parsed.command)) return parsed;
