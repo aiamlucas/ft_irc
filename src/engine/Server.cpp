@@ -28,6 +28,8 @@ using std::cout;
 using std::endl;
 using std::string;
 
+volatile sig_atomic_t g_ServerRunning = true;
+
 Server::Server(int port, const string& password)
     : _password(password), _listeningPort(port), _listeningSocketFD(-1) {}
 

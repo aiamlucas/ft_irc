@@ -9,8 +9,6 @@
 using std::cerr;
 using std::endl;
 
-volatile sig_atomic_t g_ServerRunning = true;
-
 void sigHandler(int sigNumber);
 
 int main(int argc, char* argv[]) {
