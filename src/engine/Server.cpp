@@ -125,7 +125,7 @@ void Server::pollAndAccept() {
             }
         }
         // Rethink function wording (camel case only)
-        parsePollfds_n_receive();
+        parsePollfds();
     }
     closeBeforeExit();
 }
@@ -181,7 +181,7 @@ string Server::convClientIP(const in_addr rawClientIP) {
     return convIP;
 }
 
-void Server::parsePollfds_n_receive() {
+void Server::parsePollfds() {
     std::map<int, Client>::iterator currentClientInstance;
 
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
@@ -195,7 +195,7 @@ void Server::parsePollfds_n_receive() {
         if ((*it).fd == _listeningSocketFD) continue;
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
-            it = receive_n_sendToParsing((*it).fd, it);
+            it = receiveAndSendToParsing((*it).fd, it);
             // No fd has been closed, proceed normally
             if (vecSiz == _pollfdParty.size()) {
                 if ((*currentClientInstance).second.hasOutput()) {
@@ -245,7 +245,7 @@ std::vector<pollfd>::iterator Server::sendOutBuffer(
     return currentPos;
 }
 
-std::vector<pollfd>::iterator Server::receive_n_sendToParsing(
+std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
     int ClientSocket, std::vector<pollfd>::iterator currentPos) {
     cout << CL_BRIGHT_PURPLE_BOLD << SEPARATOR
          << "\t\t\t*** BYTES INCOMING ! ***\n"
@@ -265,7 +265,7 @@ std::vector<pollfd>::iterator Server::receive_n_sendToParsing(
     // will set your grade to 0.
     {
         cerr << CL_BLUE
-             << "revc() returned -1 : Nothing to read or issue ? "
+             << "recv() returned -1 : Nothing to read or issue ? "
                 "Investigate. "
                 "Tmp Debug Errno (forbidden - to remove) : "
              << strerror(errno) << RESET << endl;
@@ -300,7 +300,7 @@ std::vector<pollfd>::iterator Server::receive_n_sendToParsing(
              << "\tLine return found - Checking if string good to go to "
                 "parsing ...\n"
              << RESET;
-        check_n_sendString(currentClientInstance, clientInBuffer);
+        SendString(currentClientInstance, clientInBuffer);
     }
 
     return currentPos;
@@ -316,9 +316,8 @@ std::map<int, Client>::iterator Server::findCurrentClientInstance(
     return currentClientInstance;
 }
 
-void Server::check_n_sendString(
-    std::map<int, Client>::iterator currentClientInstance,
-    string& clientInBuffer) {
+void Server::SendString(std::map<int, Client>::iterator currentClientInstance,
+                        string& clientInBuffer) {
     while (clientInBuffer.find_first_of('\n') != string::npos) {
         // save iterator/position for \n
         size_t LF_index = clientInBuffer.find_first_of('\n');
