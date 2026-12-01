@@ -28,7 +28,7 @@ using std::cout;
 using std::endl;
 using std::string;
 
-volatile sig_atomic_t g_ServerRunning = true;
+volatile sig_atomic_t g_serverRunning = true;
 
 Server::Server(int port, const string& password)
     : _password(password), _listeningPort(port), _listeningSocketFD(-1) {}
@@ -104,11 +104,11 @@ bool Server::listenSetUp() {
 void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
-    while (g_ServerRunning) {
+    while (g_serverRunning) {
         // Man poll : "negative value in timeout means an infinite timeout"
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
-            cerr << CL_RED << "g_ServerRunning status : " << g_ServerRunning
+            cerr << CL_RED << "g_serverRunning status : " << g_serverRunning
                  << RESET << endl;
             break;
         } else {
@@ -134,16 +134,16 @@ void Server::acceptNewClient() {
     sockaddr_in newClientAddr;
     memset(&newClientAddr, 0, sizeof(sockaddr_in));
     socklen_t addrlen = sizeof(newClientAddr);
-    int ClientSocket =
+    int clientSocket =
         accept(_pollfdParty[0].fd, (struct sockaddr*)&newClientAddr, &addrlen);
-    if (ClientSocket == -1) {
+    if (clientSocket == -1) {
         cerr << CL_RED << "Fail to accept Client socket\n" << RESET;
         return;
     }
 
     string convIP = convClientIP(newClientAddr.sin_addr);
     if (convIP.empty()) {
-        close(ClientSocket);
+        close(clientSocket);
         return;
     }
 
@@ -152,18 +152,18 @@ void Server::acceptNewClient() {
          << "\nClient raw IP is : " << newClientAddr.sin_addr.s_addr
          << "\nClient IP is : " << convIP << RESET << endl;
     // Only args allowed by subject
-    if (fcntl(ClientSocket, F_SETFL, O_NONBLOCK) == -1) {
+    if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
         cerr << CL_RED
              << "fcntl failed on setting Client socket to non blocking : "
-             << strerror(errno) << " (fd : " << ClientSocket << ")" RESET
+             << strerror(errno) << " (fd : " << clientSocket << ")" RESET
              << endl;
-        close(ClientSocket);
+        close(clientSocket);
     } else {
-        // Add last ClientSocket in _pollfdParty + _clientsParty :
-        setUpNewSocket(ClientSocket);
-        Client NewClient(ClientSocket);
-        NewClient.setHostname(convIP);
-        _clientsParty.insert(std::pair<int, Client>(ClientSocket, NewClient));
+        // Add last clientSocket in _pollfdParty + _clientsParty :
+        setUpNewSocket(clientSocket);
+        Client newClient(clientSocket);
+        newClient.setHostname(convIP);
+        _clientsParty.insert(std::pair<int, Client>(clientSocket, newClient));
     }
 }
 
@@ -219,14 +219,14 @@ void Server::parsePollfds() {
 //  Send the _outBuffer to the socket of the client
 //  and to remove the bytes that were already sent.
 std::vector<pollfd>::iterator Server::sendOutBuffer(
-    int ClientSocket, std::vector<pollfd>::iterator currentPos,
+    int clientSocket, std::vector<pollfd>::iterator currentPos,
     std::map<int, Client>::iterator currentClientInstance) {
     // Switch POLLOUT off
     (*currentPos).events |= POLLOUT;
     const std::string& outBuff = (*currentClientInstance).second.getOutBuffer();
     int sizeToSend = outBuff.size();
 
-    int bytesSent = send(ClientSocket, outBuff.c_str(), sizeToSend, 0);
+    int bytesSent = send(clientSocket, outBuff.c_str(), sizeToSend, 0);
     if (bytesSent == -1) {
         cerr << CL_RED
              << "Issue while sending outBuffer to Client : " << strerror(errno)
@@ -246,7 +246,7 @@ std::vector<pollfd>::iterator Server::sendOutBuffer(
 }
 
 std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
-    int ClientSocket, std::vector<pollfd>::iterator currentPos) {
+    int clientSocket, std::vector<pollfd>::iterator currentPos) {
     cout << CL_BRIGHT_PURPLE_BOLD << SEPARATOR
          << "\t\t\t*** BYTES INCOMING ! ***\n"
          << RESET;
@@ -257,7 +257,7 @@ std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
     // Flag MSG_DONTWAIT enables nonblocking operation but
     // used fcntl() instead
     // arg 3 must be buffer size
-    bytesReceived = recv(ClientSocket, &buffer, 10000, 0);
+    bytesReceived = recv(clientSocket, &buffer, 10000, 0);
 
     if (bytesReceived == -1)
     // Subject : After recv(),you must not rely on errno to decide what to
@@ -271,14 +271,14 @@ std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
              << strerror(errno) << RESET << endl;
         return currentPos;
     } else if (bytesReceived == 0) {
-        cout << CL_YELLOW << "Bye Bye fd " << ClientSocket << " !\n"
+        cout << CL_YELLOW << "Bye Bye fd " << clientSocket << " !\n"
              << RESET << endl;
-        return (removeClient(ClientSocket));
+        return (removeClient(clientSocket));
     }
 
     // Client not found (edge case, low probability) :
     std::map<int, Client>::iterator currentClientInstance;
-    if ((currentClientInstance = findCurrentClientInstance(ClientSocket)) ==
+    if ((currentClientInstance = findCurrentClientInstance(clientSocket)) ==
         _clientsParty.end())
         return currentPos;
 
@@ -287,7 +287,7 @@ std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
     clientInBuffer.append(buffer, bytesReceived);
 
     cout << bytesReceived << " bytes received"
-         << " from FD " << ClientSocket << "\n\n"
+         << " from FD " << clientSocket << "\n\n"
          << RESET;
 
     if (clientInBuffer.find('\n' /*, sizeof(clientInBuffer)*/) ==
@@ -300,23 +300,23 @@ std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
              << "\tLine return found - Checking if string good to go to "
                 "parsing ...\n"
              << RESET;
-        SendString(currentClientInstance, clientInBuffer);
+        sendString(currentClientInstance, clientInBuffer);
     }
 
     return currentPos;
 }
 
 std::map<int, Client>::iterator Server::findCurrentClientInstance(
-    int ClientSocket) {
+    int clientSocket) {
     std::map<int, Client>::iterator currentClientInstance =
-        _clientsParty.find(ClientSocket);
+        _clientsParty.find(clientSocket);
     // Client not found (edge case, low probability) :
     if (currentClientInstance == _clientsParty.end())
         return _clientsParty.end();
     return currentClientInstance;
 }
 
-void Server::SendString(std::map<int, Client>::iterator currentClientInstance,
+void Server::sendString(std::map<int, Client>::iterator currentClientInstance,
                         string& clientInBuffer) {
     while (clientInBuffer.find_first_of('\n') != string::npos) {
         // save iterator/position for \n
@@ -363,20 +363,20 @@ void Server::setUpNewSocket(int socketFDToAdd) {
     _pollfdParty.push_back(NewSocket);
 }
 
-std::vector<pollfd>::iterator Server::removeClient(int ClientSocket) {
-    std::vector<pollfd>::iterator nextClientSocket;
+std::vector<pollfd>::iterator Server::removeClient(int clientSocket) {
+    std::vector<pollfd>::iterator nextclientSocket;
     // From struct _clientsParty
-    _clientsParty.erase(ClientSocket);
+    _clientsParty.erase(clientSocket);
     // From struct _pollfdParty
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
          it != _pollfdParty.end(); it++) {
-        if ((*it).fd == ClientSocket) {
-            nextClientSocket = _pollfdParty.erase(it);
+        if ((*it).fd == clientSocket) {
+            nextclientSocket = _pollfdParty.erase(it);
             break;
         }
     }
-    close(ClientSocket);
-    return nextClientSocket;
+    close(clientSocket);
+    return nextclientSocket;
 }
 
 // Close all opened sockets & FDs

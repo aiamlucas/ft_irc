@@ -14,7 +14,7 @@
 
 #define SYSCALL_ERROR -1
 
-extern volatile sig_atomic_t g_ServerRunning;
+extern volatile sig_atomic_t g_serverRunning;
 
 class Server {
 private:
@@ -48,15 +48,14 @@ public:
     void setUpNewSocket(int socketFDToAdd);
     void parsePollfds();
     std::vector<pollfd>::iterator sendOutBuffer(
-        int ClientSocket, std::vector<pollfd>::iterator currentPos,
+        int clientSocket, std::vector<pollfd>::iterator currentPos,
         std::map<int, Client>::iterator currentClientInstance);
     std::vector<pollfd>::iterator receiveAndSendToParsing(
-        int ClientSocket, std::vector<pollfd>::iterator currentPos);
-    std::map<int, Client>::iterator findCurrentClientInstance(int ClientSocket);
-    void SendString(std::map<int, Client>::iterator currentClientInstance,
+        int clientSocket, std::vector<pollfd>::iterator currentPos);
+    std::map<int, Client>::iterator findCurrentClientInstance(int clientSocket);
+    std::vector<pollfd>::iterator removeClient(int clientSocket);
+    void sendString(std::map<int, Client>::iterator currentClientInstance,
                     std::string& clientInBuffer);
-    std::vector<pollfd>::iterator removeClient(int ClientSocket);
-    // TO DO - Close all opened sockets + FD before leaving
     void closeBeforeExit();
     // ServerState functions
     ServerState& getState();

@@ -38,6 +38,6 @@ int main(int argc, char* argv[]) {
 // SIGINT = Ctrl C
 void sigHandler(int sigNumber) {
     if (sigNumber == SIGINT) {
-        g_ServerRunning = false;
+        g_serverRunning = false;
     }
 }
