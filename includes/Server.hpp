@@ -46,7 +46,7 @@ public:
     std::string convClientIP(const in_addr rawClientIP);
     bool isPasswordAccepted(const std::string& password) const;
     void setUpNewSocket(int socketFDToAdd);
-    void parsePollfds();
+    void processPollEvents();
     std::vector<pollfd>::iterator sendOutBuffer(
         int clientSocket, std::vector<pollfd>::iterator currentPos,
         std::map<int, Client>::iterator currentClientInstance);

@@ -62,10 +62,8 @@ bool Server::openSocket() {
 }
 
 bool Server::bindSocket() {
-    // To avoid garbage values
     memset(&_serverSocket, 0, sizeof(_serverSocket));
 
-    // Specifies we'll be using a IPv4 address
     _serverSocket.sin_family = AF_INET;
     // Network port - FYI htons() converts the unsigned short integer hostshort
     // from host byte order to the byte order used by network
@@ -105,27 +103,18 @@ void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
     while (g_serverRunning) {
-        // Man poll : "negative value in timeout means an infinite timeout"
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
-            cerr << CL_RED << "g_serverRunning status : " << g_serverRunning
-                 << RESET << endl;
+            cerr
+                << CL_BLUE_REVERT
+                << "\nThanks for shopping at IRC, see you next time, tschüssi !"
+                << RESET << endl;
             break;
         } else {
             // poll.h : #define POLLIN		0x001 = There is data to read
-            if (_pollfdParty[0].revents & POLLIN)
-            // Do I need to check for revents other than POLLIN ?
-            // if (_pollfdParty[0].revents != 0)
-            {
-                // cout << "Poll Success ! Listening on fd : " <<
-                // _pollfdParty[0].fd << "\n"; cout << "Output r-events : [" <<
-                // _pollfdParty[0].revents << "]\n";
-                // POLLHUP - Check s'il y a un revent qui n'est pas == 0
-                acceptNewClient();
-            }
+            if (_pollfdParty[0].revents & POLLIN) acceptNewClient();
         }
-        // Rethink function wording (camel case only)
-        parsePollfds();
+        processPollEvents();
     }
     closeBeforeExit();
 }
@@ -181,7 +170,7 @@ string Server::convClientIP(const in_addr rawClientIP) {
     return convIP;
 }
 
-void Server::parsePollfds() {
+void Server::processPollEvents() {
     std::map<int, Client>::iterator currentClientInstance;
 
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
@@ -191,13 +180,13 @@ void Server::parsePollfds() {
             _clientsParty.end())
             continue;
         // To check if Client removed at the end of the loop
-        size_t vecSiz = _pollfdParty.size();
+        size_t vecSize = _pollfdParty.size();
         if ((*it).fd == _listeningSocketFD) continue;
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
             it = receiveAndSendToParsing((*it).fd, it);
             // No fd has been closed, proceed normally
-            if (vecSiz == _pollfdParty.size()) {
+            if (vecSize == _pollfdParty.size()) {
                 if ((*currentClientInstance).second.hasOutput()) {
                     // Is the return necessary here ?
                     it = sendOutBuffer((*it).fd, it, currentClientInstance);
@@ -212,7 +201,7 @@ void Server::parsePollfds() {
                  << RESET;
             close((*it).fd);
         }
-        if (vecSiz != _pollfdParty.size()) it--;
+        if (vecSize != _pollfdParty.size()) it--;
     }
 }
 
@@ -254,8 +243,6 @@ std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
     ssize_t bytesReceived = 0;
     // Change size to INT_MAX ? More ? Less ? Change also for recv
     char buffer[10000] = {0};
-    // Flag MSG_DONTWAIT enables nonblocking operation but
-    // used fcntl() instead
     // arg 3 must be buffer size
     bytesReceived = recv(clientSocket, &buffer, 10000, 0);
 
@@ -320,11 +307,11 @@ void Server::sendString(std::map<int, Client>::iterator currentClientInstance,
                         string& clientInBuffer) {
     while (clientInBuffer.find_first_of('\n') != string::npos) {
         // save iterator/position for \n
-        size_t LF_index = clientInBuffer.find_first_of('\n');
+        size_t lineFeedIndex = clientInBuffer.find_first_of('\n');
         // '\n' will be removed here - Tmp has what we want to send
-        string tmp = clientInBuffer.substr(0, LF_index);
+        string tmp = clientInBuffer.substr(0, lineFeedIndex);
         if (tmp.find('\r') != string::npos) {
-            tmp.erase(LF_index - 1);
+            tmp.erase(lineFeedIndex - 1);
         }
         if (tmp.size() > 510) {
             cerr << CL_RED_BOLD << "Line too long\n" << RESET;
@@ -344,7 +331,7 @@ void Server::sendString(std::map<int, Client>::iterator currentClientInstance,
         // Clear temp for the next command
         tmp.clear();
         // Crop the buffer to keep what hasn't been sent yet
-        clientInBuffer.erase(0, LF_index + 1);
+        clientInBuffer.erase(0, lineFeedIndex + 1);
     }
 }
 
