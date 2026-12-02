@@ -35,10 +35,9 @@ int main(int argc, char* argv[]) {
     return EXIT_SUCCESS;
 }
 
-// SIGINT is 2 Ctrl C
-// SIGQUIT is 3 - Leave default
+// SIGINT = Ctrl C
 void sigHandler(int sigNumber) {
     if (sigNumber == SIGINT) {
-        g_ServerRunning = false;
+        g_serverRunning = false;
     }
 }
