@@ -2,6 +2,7 @@
 #define SERVER_STATE
 
 #include <map>
+#include <vector>
 
 #include "Channel.hpp"
 
@@ -19,8 +20,7 @@ public:
     // main domain orders
     void handleJoin(int fd, const std::string& channelName);
     void handlePart(int fd, const std::string& channelName);
-    void handlePrivmsg(int fd, const std::string& target,
-                       const std::string& message);
+    std::vector<int> handlePrivmsg(int fd, const std::string& target);
     void handleKick(int fd, const std::string& channelName,
                     const std::string& targetNick);
     void handleMode(int fd, const std::string& channelNmae,

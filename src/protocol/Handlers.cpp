@@ -43,6 +43,28 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     }
 }
 
+// message should be: PRIVMSG <target> :<message>
+static void handlePrivmsg(Server& server, Client& client, const Message& message) {
+    if (message.params.size() < 2) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "PRIVMSG " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string target = message.params[0];
+    std::string msg = message.params[1];
+
+    // send message to the channel
+    if (!target.empty() && target[0] == '#') {
+        std::vector<int> targets = server.getState().handlePrivmsg(client.getFd(), target);
+        std::string fullMsg = ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+        for(size_t i = 0; i < targets.size(); ++i) {
+            server.queueMessage(targets[i], fullMsg);
+        }
+    } else {
+        // todo: add findbynickname function into server class
+    }
+}
+
 // message should be: NICK <nickname>
 static void handleNick(Server&, Client& client, const Message& message) {
     if (message.params.empty()) {
@@ -89,6 +111,7 @@ static const Command commands[] = {
     {"NICK", handleNick},
     {"PING", handlePing},
     {"PASS", handlePass},
+    {"PRIVMSG", handlePrivmsg}
 };
 
 // finds the right command in the lookup table and calls its handler
