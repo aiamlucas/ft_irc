@@ -123,10 +123,46 @@ static void handleUser(Server&, Client& client, const Message& message) {
     welcomeIfRegistered(client);
 }
 
+// message should be: PRIVMSG <target> :<message>
+static void handlePrivmsg(Server& server, Client& client,
+                          const Message& message) {
+    if (message.params.size() < 2) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
+                                  "PRIVMSG " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string target = message.params[0];
+    std::string msg = message.params[1];
+
+    // send message to the channel
+    if (!target.empty() && target[0] == '#') {
+        std::vector<int> targets =
+            server.getState().handlePrivmsg(client.getFd(), target);
+        std::string fullMsg =
+            ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+        for (size_t i = 0; i < targets.size(); ++i) {
+            server.queueMessage(targets[i], fullMsg);
+        }
+    } else {
+        // personal message by nickname
+        int targetFd = server.findFdByNickname(target);
+        if (targetFd == -1) {
+            client.queue(numericReply(client, ERR_NOSUCHNICK,
+                                      target + " " ERR_NOSUCHNICK_MSG));
+        } else {
+            std::string fullMsg =
+                ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+            server.queueMessage(targetFd, fullMsg);
+        }
+    }
+}
+
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
-    {"PASS", handlePass}, {"USER", handleUser},
+    {"PASS", handlePass}, {"USER", handleUser}, {"PRIVMSG", handlePrivmsg},
 };
 
 // finds the right command in the lookup table and calls its handler

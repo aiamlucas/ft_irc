@@ -60,6 +60,7 @@ public:
     // ServerState functions
     ServerState& getState();
     void queueMessage(int fd, const std::string& msg);
+    int findFdByNickname(const std::string& nickname);
 };
 
 #endif
