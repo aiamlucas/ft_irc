@@ -55,13 +55,12 @@ void ServerState::removeClientFromAllChannels(int fd) {
         channel->part(fd);
         if (channel->isEmpty()) {
             delete channel;
-            it = _channels.erase(it);
+            _channels.erase(it++);
         } else {
             ++it;
         }
     }
 }
-
 
 Channel* ServerState::getChannel(const std::string& channelName) {
     std::map<std::string, Channel*>::iterator it = _channels.find(channelName);
