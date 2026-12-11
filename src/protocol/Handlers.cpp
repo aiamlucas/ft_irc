@@ -188,7 +188,7 @@ static void handlePart(Server& server, Client& client, const Message& message) {
 static void handleKick(Server& server, Client& client, const Message& message) {
     if (message.params.size() < 2) {
         client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
-                                  "KICK" ERR_NEEDMOREPARAMS_MSG));
+                                  "KICK " ERR_NEEDMOREPARAMS_MSG));
         return;
     }
 
