@@ -30,23 +30,26 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     // TODO: find or create the channel, add the client, tell the other members
     // that this client entered the channel
     std::string channelName = message.params[0];
-    
+
     server.getState().handleJoin(client.getFd(), channelName);
-    
+
     Channel* channel = server.getState().getChannel(channelName);
-    
+
     std::string joinMsg = ":" + client.prefix() + " JOIN " + channelName;
-    
-    std::vector<int> targets = channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+
+    std::vector<int> targets =
+        channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
     for (size_t i = 0; i < targets.size(); i++) {
         server.queueMessage(targets[i], joinMsg);
     }
 }
 
 // message should be: PRIVMSG <target> :<message>
-static void handlePrivmsg(Server& server, Client& client, const Message& message) {
+static void handlePrivmsg(Server& server, Client& client,
+                          const Message& message) {
     if (message.params.size() < 2) {
-        client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "PRIVMSG " ERR_NEEDMOREPARAMS_MSG));
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
+                                  "PRIVMSG " ERR_NEEDMOREPARAMS_MSG));
         return;
     }
 
@@ -55,18 +58,22 @@ static void handlePrivmsg(Server& server, Client& client, const Message& message
 
     // send message to the channel
     if (!target.empty() && target[0] == '#') {
-        std::vector<int> targets = server.getState().handlePrivmsg(client.getFd(), target);
-        std::string fullMsg = ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
-        for(size_t i = 0; i < targets.size(); ++i) {
+        std::vector<int> targets =
+            server.getState().handlePrivmsg(client.getFd(), target);
+        std::string fullMsg =
+            ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+        for (size_t i = 0; i < targets.size(); ++i) {
             server.queueMessage(targets[i], fullMsg);
         }
     } else {
         // personal message by nickname
         int targetFd = server.findFdByNickname(target);
         if (targetFd == -1) {
-            client.queue(numericReply(client, ERR_NOSUCHNICK,target + " " ERR_NOSUCHNICK_MSG));
+            client.queue(numericReply(client, ERR_NOSUCHNICK,
+                                      target + " " ERR_NOSUCHNICK_MSG));
         } else {
-            std::string fullMsg = ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+            std::string fullMsg =
+                ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
             server.queueMessage(targetFd, fullMsg);
         }
     }
@@ -113,13 +120,11 @@ static void handlePass(Server& server, Client& client, const Message& message) {
 }
 
 // lookup table
-static const Command commands[] = {
-    {"JOIN", handleJoin},
-    {"NICK", handleNick},
-    {"PING", handlePing},
-    {"PASS", handlePass},
-    {"PRIVMSG", handlePrivmsg}
-};
+static const Command commands[] = {{"JOIN", handleJoin},
+                                   {"NICK", handleNick},
+                                   {"PING", handlePing},
+                                   {"PASS", handlePass},
+                                   {"PRIVMSG", handlePrivmsg}};
 
 // finds the right command in the lookup table and calls its handler
 void handleLine(Server& server, Client& client, const std::string& line) {
