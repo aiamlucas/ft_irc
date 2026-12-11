@@ -29,6 +29,9 @@
 #define ERR_NEEDMOREPARAMS "461"    // <command> :Not enough parameters
 #define ERR_ALREADYREGISTRED "462"  // :You may not reregister
 #define ERR_PASSWDMISMATCH "464"    // :Password incorrect
+#define ERR_NOSUCHNICK "401"
+#define ERR_NOSUCHCHANNEL "403"
+#define ERR_CHANOPRIVSNEEDED "482"
 
 // messages: replies
 #define RPL_WELCOME_MSG ":Welcome to the IRC Network "
@@ -48,6 +51,9 @@
 #define ERR_NEEDMOREPARAMS_MSG ":Not enough parameters"
 #define ERR_ALREADYREGISTRED_MSG ":You may not reregister"
 #define ERR_PASSWDMISMATCH_MSG ":Password incorrect"
+#define ERR_NOSUCHNICK_MSG ":No such nick/channel"
+#define ERR_NOSUCHCHANNEL_MSG ":No such channel"
+#define ERR_CHANOPRIVSNEEDED_MSG ":You're not channel operator"
 
 // extra macro to make code more understandable and readable    
 #define BROADCAST_EXCLUDE_NOBODY -1
