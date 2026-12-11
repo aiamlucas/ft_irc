@@ -61,7 +61,14 @@ static void handlePrivmsg(Server& server, Client& client, const Message& message
             server.queueMessage(targets[i], fullMsg);
         }
     } else {
-        // todo: add findbynickname function into server class
+        // personal message by nickname
+        int targetFd = server.findFdByNickname(target);
+        if (targetFd == -1) {
+            client.queue(numericReply(client, ERR_NOSUCHNICK,target + " " ERR_NOSUCHNICK_MSG));
+        } else {
+            std::string fullMsg = ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+            server.queueMessage(targetFd, fullMsg);
+        }
     }
 }
 

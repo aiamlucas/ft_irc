@@ -25,6 +25,7 @@ public:
                     const std::string& targetNick);
     void handleMode(int fd, const std::string& channelNmae,
                     const std::string& modes);
+    void removeClientFromAllChannels(int fd);
 
     // get channel
     Channel* getChannel(const std::string& channelName);

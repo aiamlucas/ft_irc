@@ -47,6 +47,21 @@ std::vector<int> ServerState::handlePrivmsg(int fd, const std::string& target) {
     return targets;
 }
 
+void ServerState::removeClientFromAllChannels(int fd) {
+    std::map<std::string, Channel*>::iterator it = _channels.begin();
+
+    while (it != _channels.end()) {
+        Channel* channel = it->second;
+        channel->part(fd);
+        if (channel->isEmpty()) {
+            delete channel;
+            it = _channels.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 Channel* ServerState::getChannel(const std::string& channelName) {
     std::map<std::string, Channel*>::iterator it = _channels.find(channelName);
     if (it != _channels.end()) {
