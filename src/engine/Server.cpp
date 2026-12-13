@@ -351,6 +351,10 @@ void Server::setUpNewSocket(int socketFDToAdd) {
 }
 
 std::vector<pollfd>::iterator Server::removeClient(int clientSocket) {
+    // Functions by Jony
+    ServerState& current = getState();
+    current.removeClientFromAllChannels(clientSocket);
+
     std::vector<pollfd>::iterator nextclientSocket;
     // From struct _clientsParty
     _clientsParty.erase(clientSocket);
@@ -389,7 +393,8 @@ void Server::queueMessage(int fd, const std::string& msg) {
 
 // return client nickname
 int Server::findFdByNickname(const std::string& nickname) {
-    for(std::map<int, Client>::iterator it = _clientsParty.begin(); it != _clientsParty.end(); ++it) {
+    for (std::map<int, Client>::iterator it = _clientsParty.begin();
+         it != _clientsParty.end(); ++it) {
         if (it->second.getNickname() == nickname) {
             return it->first;
         }
