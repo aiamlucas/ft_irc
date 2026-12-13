@@ -28,6 +28,8 @@ public:
 
     // get channel
     Channel* getChannel(const std::string& channelName);
+    std::vector<int> handlePrivmsg(int fd, const std::string& target);
+    void removeClientFromAllChannels(int fd);
 };
 
 #endif

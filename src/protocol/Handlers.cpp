@@ -45,14 +45,15 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     // TODO: find or create the channel, add the client, tell the other members
     // that this client entered the channel
     std::string channelName = message.params[0];
-    
+
     server.getState().handleJoin(client.getFd(), channelName);
-    
+
     Channel* channel = server.getState().getChannel(channelName);
-    
+
     std::string joinMsg = ":" + client.prefix() + " JOIN " + channelName;
-    
-    std::vector<int> targets = channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+
+    std::vector<int> targets =
+        channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
     for (size_t i = 0; i < targets.size(); i++) {
         server.queueMessage(targets[i], joinMsg);
     }
@@ -123,10 +124,116 @@ static void handleUser(Server&, Client& client, const Message& message) {
     welcomeIfRegistered(client);
 }
 
+// message should be: PRIVMSG <target> :<message>
+static void handlePrivmsg(Server& server, Client& client,
+                          const Message& message) {
+    if (message.params.size() < 2) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
+                                  "PRIVMSG " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string target = message.params[0];
+    std::string msg = message.params[1];
+
+    // send message to the channel
+    if (!target.empty() && target[0] == '#') {
+        std::vector<int> targets =
+            server.getState().handlePrivmsg(client.getFd(), target);
+        std::string fullMsg =
+            ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+        for (size_t i = 0; i < targets.size(); ++i) {
+            server.queueMessage(targets[i], fullMsg);
+        }
+    } else {
+        // personal message by nickname
+        int targetFd = server.findFdByNickname(target);
+        if (targetFd == -1) {
+            client.queue(numericReply(client, ERR_NOSUCHNICK,
+                                      target + " " ERR_NOSUCHNICK_MSG));
+        } else {
+            std::string fullMsg =
+                ":" + client.prefix() + " PRIVMSG " + target + " :" + msg;
+            server.queueMessage(targetFd, fullMsg);
+        }
+    }
+}
+
+// message should be: PART <#channel>
+static void handlePart(Server& server, Client& client, const Message& message) {
+    if (message.params.empty()) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
+                                  "PART " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string channelName = message.params[0];
+    Channel* channel = server.getState().getChannel(channelName);
+    if (!channel || !channel->isMember(client.getFd())) {
+        return;  // if there is no channel or client is not member of this
+                 // channel
+    }
+    std::string partMsg = ":" + client.prefix() + " PART " + channelName;
+    // send message all of the members of channel
+    std::vector<int> targets =
+        channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+    for (size_t i = 0; i < targets.size(); ++i) {
+        server.queueMessage(targets[i], partMsg);
+    }
+    // remove from domain
+    server.getState().handlePart(client.getFd(), channelName);
+}
+
+// message should be: KICK <#channel> <nickname> [reason]
+static void handleKick(Server& server, Client& client, const Message& message) {
+    if (message.params.size() < 2) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS,
+                                  "KICK " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string channelName = message.params[0];
+    std::string targetNick = message.params[1];
+    std::string reason =
+        (message.params.size() > 2) ? message.params[2] : "Kicked";
+
+    Channel* channel = server.getState().getChannel(channelName);
+    if (!channel) {
+        client.queue(numericReply(client, ERR_NOSUCHCHANNEL,
+                                  channelName + " " + ERR_NOSUCHCHANNEL_MSG));
+        return;
+    }
+    // isOperotor
+    if (!channel->isOperator(client.getFd())) {
+        client.queue(
+            numericReply(client, ERR_CHANOPRIVSNEEDED,
+                         channelName + " " + ERR_CHANOPRIVSNEEDED_MSG));
+        return;
+    }
+    // find kicked clients fd
+    int targetFd = server.findFdByNickname(targetNick);
+    if (targetFd == -1 || !channel->isMember(targetFd)) {
+        client.queue(numericReply(client, ERR_NOSUCHNICK,
+                                  targetNick + " " + ERR_NOSUCHNICK_MSG));
+        return;
+    }
+    // formatting the msg
+    std::string kickMsg = ":" + client.prefix() + " KICK " + channelName + " " +
+                          targetNick + " :" + reason;
+    std::vector<int> targets =
+        channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+    for (size_t i = 0; i < targets.size(); ++i) {
+        server.queueMessage(targets[i], kickMsg);
+    }
+    // remove from domain
+    server.getState().handlePart(targetFd, channelName);
+}
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
-    {"PASS", handlePass}, {"USER", handleUser},
+    {"PASS", handlePass}, {"USER", handleUser}, {"PRIVMSG", handlePrivmsg},
+    {"PART", handlePart}, {"KICK", handleKick},
 };
 
 // finds the right command in the lookup table and calls its handler
