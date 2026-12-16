@@ -99,24 +99,11 @@ bool Server::listenSetUp() {
     return true;
 }
 
-/*
-Maintenant que le principe est clair, reviens à la petite boucle à écrire juste
-avant poll() : pour chaque ligne du vector, tu retrouves le Client
-correspondant, et tu règles events selon hasOutput(). Pour la socket qui écoute,
-tu n'as pas de Client, donc que doit valoir events ?
-
-Pourquoi à chaque tour et juste avant poll() ?
-Parce que poll() lit events au moment où il est appelé, et les carnets se
-remplissent pendant processPollEvents(), donc après le dernier poll(). Si tu
-règles events une seule fois à la création du socket, tu rates tout ce qui
-arrive ensuite.
-*/
-
 void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
-    updatePollEvents();
     while (g_serverRunning) {
+        updatePollEvents();
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
             cerr
@@ -133,27 +120,29 @@ void Server::pollAndAccept() {
     closeBeforeExit();
 }
 
-/*
-Retrouver le client.
-S'il n'existe pas (socket qui écoute), events reste POLLIN et on passe à la
-suivante. Sinon, events = POLLIN, et si hasOutput(), ajouter POLLOUT.
+// void Server::updatePollEvents() {
+//     std::map<int, Client>::iterator currentClientInstance;
+//     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
+//          it != _pollfdParty.end(); it++) {
+//         if ((*it).fd == _listeningSocketFD) continue;
+//         currentClientInstance = findCurrentClientInstance((*it).fd);
+//         if (currentClientInstance != _clientsParty.end()) {
+//             (*it).events = POLLIN;
+//             if ((*currentClientInstance).second.hasOutput())
+//                 (*it).events |= POLLOUT;
+//         }
+//     }
+// }
 
-pour chaque pollfd du vector :
-    si c'est la socket qui écoute : events = POLLIN, suivant
-    sinon, retrouver le Client de ce fd
-        events = POLLIN
-        si ce client a du output : ajouter POLLOUT
-*/
 void Server::updatePollEvents() {
     std::map<int, Client>::iterator currentClientInstance;
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
          it != _pollfdParty.end(); it++) {
+        if ((*it).fd == _listeningSocketFD) continue;
         currentClientInstance = findCurrentClientInstance((*it).fd);
-        if (currentClientInstance != _clientsParty.end()) {
-            (*it).events = POLLIN;
-            if ((*currentClientInstance).second.hasOutput())
-                (*it).events |= POLLOUT;
-        }
+        (*it).events = POLLIN;
+        if ((*currentClientInstance).second.hasOutput())
+            (*it).events |= POLLOUT;
     }
 }
 
@@ -260,13 +249,13 @@ void Server::processPollEvents() {
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
             it = receiveAndSendToParsing((*it).fd, it);
-            // No fd has been closed, proceed normally
-            if (vecSize == _pollfdParty.size()) {
-                if ((*currentClientInstance).second.hasOutput()) {
-                    // Is the return necessary here ?
-                    it = sendOutBuffer((*it).fd, it, currentClientInstance);
-                }
-            }
+            // // No fd has been closed, proceed normally
+            // if (vecSize == _pollfdParty.size()) {
+            //     if ((*currentClientInstance).second.hasOutput()) {
+            //         // Is the return necessary here ?
+            //         it = sendOutBuffer((*it).fd, it, currentClientInstance);
+            //     }
+            // }
         }
         // POLLERR = Error condition
         // POLLHUP = Hung up (Full list in poll.h)
@@ -276,6 +265,10 @@ void Server::processPollEvents() {
                  << RESET;
             close((*it).fd);
         }
+        if ((*it).revents & POLLOUT) {
+            it = sendOutBuffer((*it).fd, it, currentClientInstance);
+        }
+
         if (vecSize != _pollfdParty.size()) it--;
     }
 }
@@ -285,12 +278,12 @@ void Server::processPollEvents() {
 std::vector<pollfd>::iterator Server::sendOutBuffer(
     int clientSocket, std::vector<pollfd>::iterator currentPos,
     std::map<int, Client>::iterator currentClientInstance) {
-    // Switch POLLOUT off
+    // Switch POLLOUT on
     (*currentPos).events |= POLLOUT;
     const std::string& outBuff = (*currentClientInstance).second.getOutBuffer();
     int sizeToSend = outBuff.size();
 
-    int bytesSent = send(clientSocket, outBuff.c_str(), sizeToSend, 0);
+    ssize_t bytesSent = send(clientSocket, outBuff.c_str(), sizeToSend, 0);
     if (bytesSent == -1) {
         cerr << CL_RED
              << "Issue while sending outBuffer to Client : " << strerror(errno)
