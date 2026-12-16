@@ -42,6 +42,7 @@ public:
     bool bindSocket();
     bool listenSetUp();
     void pollAndAccept();
+	void updatePollEvents();
     void acceptNewClient();
     std::string convClientIP(const in_addr rawClientIP);
     bool isPasswordAccepted(const std::string& password) const;

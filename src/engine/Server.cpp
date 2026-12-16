@@ -99,9 +99,23 @@ bool Server::listenSetUp() {
     return true;
 }
 
+/*
+Maintenant que le principe est clair, reviens à la petite boucle à écrire juste
+avant poll() : pour chaque ligne du vector, tu retrouves le Client
+correspondant, et tu règles events selon hasOutput(). Pour la socket qui écoute,
+tu n'as pas de Client, donc que doit valoir events ?
+
+Pourquoi à chaque tour et juste avant poll() ?
+Parce que poll() lit events au moment où il est appelé, et les carnets se
+remplissent pendant processPollEvents(), donc après le dernier poll(). Si tu
+règles events une seule fois à la création du socket, tu rates tout ce qui
+arrive ensuite.
+*/
+
 void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
+    updatePollEvents();
     while (g_serverRunning) {
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
@@ -117,6 +131,30 @@ void Server::pollAndAccept() {
         processPollEvents();
     }
     closeBeforeExit();
+}
+
+/*
+Retrouver le client.
+S'il n'existe pas (socket qui écoute), events reste POLLIN et on passe à la
+suivante. Sinon, events = POLLIN, et si hasOutput(), ajouter POLLOUT.
+
+pour chaque pollfd du vector :
+    si c'est la socket qui écoute : events = POLLIN, suivant
+    sinon, retrouver le Client de ce fd
+        events = POLLIN
+        si ce client a du output : ajouter POLLOUT
+*/
+void Server::updatePollEvents() {
+    std::map<int, Client>::iterator currentClientInstance;
+    for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
+         it != _pollfdParty.end(); it++) {
+        currentClientInstance = findCurrentClientInstance((*it).fd);
+        if (currentClientInstance != _clientsParty.end()) {
+            (*it).events = POLLIN;
+            if ((*currentClientInstance).second.hasOutput())
+                (*it).events |= POLLOUT;
+        }
+    }
 }
 
 void Server::acceptNewClient() {
@@ -169,6 +207,43 @@ string Server::convClientIP(const in_addr rawClientIP) {
     string convIP(buffer);
     return convIP;
 }
+
+/*
+Tu n'envoies maintenant la réponse que juste après avoir lu quelque chose du
+client. Imagine qu'un send n'envoie qu'une partie du carnet : le reste attend...
+mais ton code ne le renverra qu'au prochain message de ce client. Est-ce que
+c'est ce que tu veux ? Pense à ce que fait POLLOUT dans ce cas, et à ce qu'on
+avait dit sur le fait de l'allumer seulement quand le carnet n'est pas vide.
+
+Tu n'envoies la réponse que juste après avoir lu quelque chose de ce client.
+Si send n'envoie qu'une partie du carnet, le reste attend le prochain message du
+client, parce que tu n'as plus de POLLOUT pour te réveiller. Que se passe-t-il
+pour un client qui reçoit une longue réponse puis ne dit plus rien ?
+
+Maintenant poll() va te signaler POLLOUT sur la ligne de B.
+Mais ton processPollEvents n'envoie que dans la branche POLLIN.
+Il faut une branche indépendante :
+
+si revents contient POLLIN  → lire
+si revents contient POLLOUT → envoyer (sendOutBuffer)
+
+Deux points d'attention :
+
+Ton sendOutBuffer renvoie un itérateur, donc il peut supprimer un client (si
+send échoue, par exemple). Tu retrouves le même problème de "client mort" que
+pour receive, donc la même vigilance sur vecSize s'applique. Si l'envoi se fait
+via POLLOUT, tu peux retirer l'envoi que tu fais actuellement juste après la
+lecture : il sera fait au tour suivant, juste après le prochain poll().
+
+Pour tester :
+
+Deux nc, chacun dans le même channel. Écris dans l'un, l'autre doit afficher le
+message sans rien taper. Teste aussi un simple PING : la réponse doit toujours
+arriver.
+
+Commence par la partie 1, mets un cout dans la boucle quand tu allumes POLLOUT
+pour un client, et dis-moi si tu vois la ligne apparaître au bon moment.
+*/
 
 void Server::processPollEvents() {
     std::map<int, Client>::iterator currentClientInstance;
@@ -297,7 +372,6 @@ std::map<int, Client>::iterator Server::findCurrentClientInstance(
     int clientSocket) {
     std::map<int, Client>::iterator currentClientInstance =
         _clientsParty.find(clientSocket);
-    // Client not found (edge case, low probability) :
     if (currentClientInstance == _clientsParty.end())
         return _clientsParty.end();
     return currentClientInstance;
