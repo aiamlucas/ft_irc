@@ -35,6 +35,22 @@ struct Command {
     Handler handler;
 };
 
+// Channel name should start with '#'
+static bool isValidChannelName(const std::string& name) {
+    // channel cannot be only '#'
+    if (name.size() < 2 || name.size() > MAX_CHANNEL_LENGTH) return false;
+    if (name[0] != '#') return false;
+    for (std::size_t i = 0; i < name.size(); i++) {
+        unsigned char c = static_cast<unsigned char>(name[i]);
+        // c <= ' ' for space and invisible cchars(CR, etc)
+        // Ascii 127 = DEL
+        // ',' separates channels: "JOIN #berlin,#sk8" would enter both
+        // channels, but a list is not supported in the current version
+        if (c <= ' ' || c == 127 || c == ',') return false;  //
+    }
+    return true;
+}
+
 // message should be: JOIN <#channel>
 static void handleJoin(Server& server, Client& client, const Message& message) {
     if (message.params.empty()) {
@@ -42,9 +58,15 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
                                   "JOIN " ERR_NEEDMOREPARAMS_MSG));
         return;
     }
+    std::string channelName = message.params[0];
+
+    if (!isValidChannelName(channelName)) {
+        client.queue(numericReply(client, ERR_NOSUCHCHANNEL,
+                                  channelName + " " + ERR_NOSUCHCHANNEL_MSG));
+        return;
+    }
     // TODO: find or create the channel, add the client, tell the other members
     // that this client entered the channel
-    std::string channelName = message.params[0];
 
     server.getState().handleJoin(client.getFd(), channelName);
 
