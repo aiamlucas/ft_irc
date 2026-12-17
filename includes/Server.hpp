@@ -42,15 +42,14 @@ public:
     bool bindSocket();
     bool listenSetUp();
     void pollAndAccept();
-	void updatePollEvents();
+    void updatePollEvents();
     void acceptNewClient();
     std::string convClientIP(const in_addr rawClientIP);
     bool isPasswordAccepted(const std::string& password) const;
     void setUpNewSocket(int socketFDToAdd);
     void processPollEvents();
-    std::vector<pollfd>::iterator sendOutBuffer(
-        int clientSocket, std::vector<pollfd>::iterator currentPos,
-        std::map<int, Client>::iterator currentClientInstance);
+    void sendOutBuffer(int clientSocket,
+                       std::map<int, Client>::iterator currentClientInstance);
     std::vector<pollfd>::iterator receiveAndSendToParsing(
         int clientSocket, std::vector<pollfd>::iterator currentPos);
     std::map<int, Client>::iterator findCurrentClientInstance(int clientSocket);

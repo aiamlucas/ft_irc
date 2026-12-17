@@ -112,7 +112,6 @@ void Server::pollAndAccept() {
                 << RESET << endl;
             break;
         } else {
-            // poll.h : #define POLLIN		0x001 = There is data to read
             if (_pollfdParty[0].revents & POLLIN) acceptNewClient();
         }
         processPollEvents();
@@ -126,11 +125,10 @@ void Server::updatePollEvents() {
          it != _pollfdParty.end(); it++) {
         if ((*it).fd == _listeningSocketFD) continue;
         currentClientInstance = findCurrentClientInstance((*it).fd);
-        if (currentClientInstance != _clientsParty.end())
-        {
+        if (currentClientInstance != _clientsParty.end()) {
             (*it).events = POLLIN;
             if ((*currentClientInstance).second.hasOutput())
-            (*it).events |= POLLOUT;
+                (*it).events |= POLLOUT;
         }
     }
 }
@@ -154,7 +152,6 @@ void Server::acceptNewClient() {
 
     cout << CL_LIGHT_BLUE
          << "Client port is : " << ntohs(newClientAddr.sin_port)
-         << "\nClient raw IP is : " << newClientAddr.sin_addr.s_addr
          << "\nClient IP is : " << convIP << RESET << endl;
     // Only args allowed by subject
     if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
@@ -186,43 +183,6 @@ string Server::convClientIP(const in_addr rawClientIP) {
     return convIP;
 }
 
-/*
-Tu n'envoies maintenant la réponse que juste après avoir lu quelque chose du
-client. Imagine qu'un send n'envoie qu'une partie du carnet : le reste attend...
-mais ton code ne le renverra qu'au prochain message de ce client. Est-ce que
-c'est ce que tu veux ? Pense à ce que fait POLLOUT dans ce cas, et à ce qu'on
-avait dit sur le fait de l'allumer seulement quand le carnet n'est pas vide.
-
-Tu n'envoies la réponse que juste après avoir lu quelque chose de ce client.
-Si send n'envoie qu'une partie du carnet, le reste attend le prochain message du
-client, parce que tu n'as plus de POLLOUT pour te réveiller. Que se passe-t-il
-pour un client qui reçoit une longue réponse puis ne dit plus rien ?
-
-Maintenant poll() va te signaler POLLOUT sur la ligne de B.
-Mais ton processPollEvents n'envoie que dans la branche POLLIN.
-Il faut une branche indépendante :
-
-si revents contient POLLIN  → lire
-si revents contient POLLOUT → envoyer (sendOutBuffer)
-
-Deux points d'attention :
-
-Ton sendOutBuffer renvoie un itérateur, donc il peut supprimer un client (si
-send échoue, par exemple). Tu retrouves le même problème de "client mort" que
-pour receive, donc la même vigilance sur vecSize s'applique. Si l'envoi se fait
-via POLLOUT, tu peux retirer l'envoi que tu fais actuellement juste après la
-lecture : il sera fait au tour suivant, juste après le prochain poll().
-
-Pour tester :
-
-Deux nc, chacun dans le même channel. Écris dans l'un, l'autre doit afficher le
-message sans rien taper. Teste aussi un simple PING : la réponse doit toujours
-arriver.
-
-Commence par la partie 1, mets un cout dans la boucle quand tu allumes POLLOUT
-pour un client, et dis-moi si tu vois la ligne apparaître au bon moment.
-*/
-
 void Server::processPollEvents() {
     std::map<int, Client>::iterator currentClientInstance;
 
@@ -238,13 +198,8 @@ void Server::processPollEvents() {
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
             it = receiveAndSendToParsing((*it).fd, it);
-            // // No fd has been closed, proceed normally
-            // if (vecSize == _pollfdParty.size()) {
-            //     if ((*currentClientInstance).second.hasOutput()) {
-            //         // Is the return necessary here ?
-            //         it = sendOutBuffer((*it).fd, it, currentClientInstance);
-            //     }
-            // }
+            if (vecSize != _pollfdParty.size()) it--;
+            continue;
         }
         // POLLERR = Error condition
         // POLLHUP = Hung up (Full list in poll.h)
@@ -252,23 +207,21 @@ void Server::processPollEvents() {
             cout << CL_RED_REVERT << "Debug - revents is not POLLIN : ["
                  << "]\n"
                  << RESET;
-            close((*it).fd);
+            it = removeClient((*it).fd);
+            continue;
         }
+        // POLLOUT = There is data to write from the outBuffer
         if ((*it).revents & POLLOUT) {
-            it = sendOutBuffer((*it).fd, it, currentClientInstance);
+            sendOutBuffer((*it).fd, currentClientInstance);
         }
-
         if (vecSize != _pollfdParty.size()) it--;
     }
 }
 
 //  Send the _outBuffer to the socket of the client
-//  and to remove the bytes that were already sent.
-std::vector<pollfd>::iterator Server::sendOutBuffer(
-    int clientSocket, std::vector<pollfd>::iterator currentPos,
-    std::map<int, Client>::iterator currentClientInstance) {
-    // Switch POLLOUT on
-    (*currentPos).events |= POLLOUT;
+//  and remove the bytes that were already sent.
+void Server::sendOutBuffer(
+    int clientSocket, std::map<int, Client>::iterator currentClientInstance) {
     const std::string& outBuff = (*currentClientInstance).second.getOutBuffer();
     int sizeToSend = outBuff.size();
 
@@ -280,15 +233,12 @@ std::vector<pollfd>::iterator Server::sendOutBuffer(
     } else if (bytesSent != sizeToSend) {
         cerr << CL_RED << "Bytes missing while sending outBuffer to Client"
              << RESET << endl;
-        // What to do ? Erase the chars supposed to be sent ?
+        (*currentClientInstance)
+            .second.eraseOutBuffer(bytesSent);  // Erase the incomplete string
     } else {
         // Success
         (*currentClientInstance).second.eraseOutBuffer(bytesSent);
-        // Switch off POLLOUT
-        (*currentPos).events &= ~POLLOUT;
     }
-    // Is the return necessary ? Or can the function be void ?
-    return currentPos;
 }
 
 std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
