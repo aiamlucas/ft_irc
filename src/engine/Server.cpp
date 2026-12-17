@@ -120,29 +120,18 @@ void Server::pollAndAccept() {
     closeBeforeExit();
 }
 
-// void Server::updatePollEvents() {
-//     std::map<int, Client>::iterator currentClientInstance;
-//     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
-//          it != _pollfdParty.end(); it++) {
-//         if ((*it).fd == _listeningSocketFD) continue;
-//         currentClientInstance = findCurrentClientInstance((*it).fd);
-//         if (currentClientInstance != _clientsParty.end()) {
-//             (*it).events = POLLIN;
-//             if ((*currentClientInstance).second.hasOutput())
-//                 (*it).events |= POLLOUT;
-//         }
-//     }
-// }
-
 void Server::updatePollEvents() {
     std::map<int, Client>::iterator currentClientInstance;
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
          it != _pollfdParty.end(); it++) {
         if ((*it).fd == _listeningSocketFD) continue;
         currentClientInstance = findCurrentClientInstance((*it).fd);
-        (*it).events = POLLIN;
-        if ((*currentClientInstance).second.hasOutput())
+        if (currentClientInstance != _clientsParty.end())
+        {
+            (*it).events = POLLIN;
+            if ((*currentClientInstance).second.hasOutput())
             (*it).events |= POLLOUT;
+        }
     }
 }
 
