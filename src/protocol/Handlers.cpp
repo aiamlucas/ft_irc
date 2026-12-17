@@ -42,11 +42,11 @@ static bool isValidChannelName(const std::string& name) {
     if (name[0] != '#') return false;
     for (std::size_t i = 0; i < name.size(); i++) {
         unsigned char c = static_cast<unsigned char>(name[i]);
-        // c <= ' ' for space and invisible cchars(CR, etc)
+        // c <= ' ' for space and invisible chars (CR, etc)
         // Ascii 127 = DEL
         // ',' separates channels: "JOIN #berlin,#sk8" would enter both
         // channels, but a list is not supported in the current version
-        if (c <= ' ' || c == 127 || c == ',') return false;  //
+        if (c <= ' ' || c == 127 || c == ',') return false;
     }
     return true;
 }
