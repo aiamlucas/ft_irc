@@ -389,10 +389,17 @@ void Server::queueMessage(int fd, const std::string& msg) {
 
 // return client nickname
 int Server::findFdByNickname(const std::string& nickname) {
-    for(std::map<int, Client>::iterator it = _clientsParty.begin(); it != _clientsParty.end(); ++it) {
+    for (std::map<int, Client>::iterator it = _clientsParty.begin();
+         it != _clientsParty.end(); ++it) {
         if (it->second.getNickname() == nickname) {
             return it->first;
         }
     }
     return -1;
+}
+
+std::string Server::findNicknameByFd(int fd) {
+    std::map<int, Client>::iterator it = _clientsParty.find(fd);
+    if (it == _clientsParty.end()) return "";
+    return it->second.getNickname();
 }

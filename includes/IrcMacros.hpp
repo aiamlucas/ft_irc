@@ -20,6 +20,12 @@
 #define RPL_CREATED "003"
 #define RPL_MYINFO "004"
 
+// Channel status
+#define RPL_NOTOPIC "331"
+#define RPL_TOPIC "332"
+#define RPL_NAMREPLY "353"
+#define RPL_ENDOFNAMES "366"
+
 // numeric errors
 #define ERR_UNKNOWNCOMMAND "421"    // <command> :Unknown command
 #define ERR_NOMOTD "422"            // :MOTD File is missing
@@ -41,6 +47,8 @@
 #define RPL_CREATED_MSG ":This server was created " __DATE__
 #define RPL_MYINFO_MSG \
     SERVER_NAME " " SERVER_VERSION " " USER_MODES " " CHANNEL_MODES
+#define RPL_NOTOPIC_MSG ":No topic is set"
+#define RPL_ENDOFNAMES_MSG ":End of /NAMES list"
 
 // messages: errors
 #define ERR_UNKNOWNCOMMAND_MSG ":Unknown command"
@@ -56,7 +64,7 @@
 #define ERR_NOSUCHCHANNEL_MSG ":No such channel"
 #define ERR_CHANOPRIVSNEEDED_MSG ":You're not channel operator"
 
-// extra macro to make code more understandable and readable    
+// extra macro to make code more understandable and readable
 #define BROADCAST_EXCLUDE_NOBODY -1
 
 #endif

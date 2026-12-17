@@ -1,6 +1,7 @@
 #include "Handlers.hpp"
 
 #include <cstddef>
+#include <set>
 #include <string>
 
 #include "Client.hpp"
@@ -34,6 +35,37 @@ struct Command {
     const char* name;
     Handler handler;
 };
+
+// when the client enters a channel
+//     - client get the topic
+//     - client get the names list
+// Ex: anna (operator) and pedro are in #42berlin and johnny joins, johnny
+// receives:
+// :oipoulette 331 johnny #42berlin :No topic is set
+// :oipoulette 353 johnny = #42berlin :@anna pedro johnny
+// :oipoulette 366 johnny #42berlin :End of /NAMES list
+static void sendChannelInfo(Server& server, Client& client, Channel& channel) {
+    const std::string name = channel.getName();
+    if (channel.getTopic().empty()) {
+        client.queue(
+            numericReply(client, RPL_NOTOPIC, name + " " RPL_NOTOPIC_MSG));
+    } else {
+        client.queue(
+            numericReply(client, RPL_TOPIC, name + " :" + channel.getTopic()));
+    }
+    std::string names;
+    const std::set<int>& members = channel.getMembers();
+    for (std::set<int>::const_iterator it = members.begin();
+         it != members.end(); ++it) {
+        if (!names.empty()) names += " ";  // all names separated by space
+        if (channel.isOperator(*it)) names += "@";
+        names += server.findNicknameByFd(*it);
+    }
+    client.queue(
+        numericReply(client, RPL_NAMREPLY, "= " + name + " :" + names));
+    client.queue(
+        numericReply(client, RPL_ENDOFNAMES, name + " " RPL_ENDOFNAMES_MSG));
+}
 
 // Channel name should start with '#'
 static bool isValidChannelName(const std::string& name) {
@@ -79,6 +111,7 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     for (size_t i = 0; i < targets.size(); i++) {
         server.queueMessage(targets[i], joinMsg);
     }
+    sendChannelInfo(server, client, *channel);
 }
 
 // message should be: NICK <nickname>
