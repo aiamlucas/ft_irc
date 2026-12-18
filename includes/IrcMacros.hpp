@@ -11,6 +11,7 @@
 #define MAX_LINE_LENGTH 510  // without "\r\n"
 #define MAX_PARAMS 15
 #define MAX_NICK_LENGTH 9
+#define MAX_CHANNEL_LENGTH 50  // with the '#'
 
 // Numeric Replies
 // registration (welcome block)
