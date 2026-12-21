@@ -37,8 +37,8 @@ struct Command {
 };
 
 // when the client enters a channel
-//     - client get the topic
-//     - client get the names list
+//     - client gets the topic
+//     - client gets the names list
 // Ex: anna (operator) and pedro are in #42berlin and johnny joins, johnny
 // receives:
 // :oipoulette 331 johnny #42berlin :No topic is set
@@ -97,15 +97,16 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
                                   channelName + " " + ERR_NOSUCHCHANNEL_MSG));
         return;
     }
-    // TODO: find or create the channel, add the client, tell the other members
-    // that this client entered the channel
-
-    server.getState().handleJoin(client.getFd(), channelName);
-
+    // already in the channel: nothing to do
     Channel* channel = server.getState().getChannel(channelName);
+    if (channel && channel->isMember(client.getFd())) return;
 
+    // find or create the channel and add the client
+    server.getState().handleJoin(client.getFd(), channelName);
+    channel = server.getState().getChannel(channelName);
+
+    // tell all members that the client entered the channel
     std::string joinMsg = ":" + client.prefix() + " JOIN " + channelName;
-
     std::vector<int> targets =
         channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
     for (size_t i = 0; i < targets.size(); i++) {
