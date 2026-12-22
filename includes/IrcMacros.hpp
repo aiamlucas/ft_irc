@@ -64,7 +64,7 @@
 #define ERR_NOSUCHCHANNEL_MSG ":No such channel"
 #define ERR_CHANOPRIVSNEEDED_MSG ":You're not channel operator"
 
-// extra macro to make code more understandable and readable
+// extra macro to make code more understandable and readable    
 #define BROADCAST_EXCLUDE_NOBODY -1
 
 #endif
