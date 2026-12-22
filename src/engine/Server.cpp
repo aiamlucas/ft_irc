@@ -208,6 +208,7 @@ void Server::processPollEvents() {
                  << "]\n"
                  << RESET;
             it = removeClient((*it).fd);
+            it--;
             continue;
         }
         // POLLOUT = There is data to write from the outBuffer
@@ -361,19 +362,20 @@ std::vector<pollfd>::iterator Server::removeClient(int clientSocket) {
     ServerState& current = getState();
     current.removeClientFromAllChannels(clientSocket);
 
-    std::vector<pollfd>::iterator nextclientSocket;
+    std::vector<pollfd>::iterator nextClientSocket;
+    nextClientSocket = _pollfdParty.end();
     // From struct _clientsParty
     _clientsParty.erase(clientSocket);
     // From struct _pollfdParty
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
          it != _pollfdParty.end(); it++) {
         if ((*it).fd == clientSocket) {
-            nextclientSocket = _pollfdParty.erase(it);
+            nextClientSocket = _pollfdParty.erase(it);
             break;
         }
     }
     close(clientSocket);
-    return nextclientSocket;
+    return nextClientSocket;
 }
 
 // Close all opened sockets & FDs
