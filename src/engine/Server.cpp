@@ -103,6 +103,7 @@ void Server::pollAndAccept() {
     setUpNewSocket(_listeningSocketFD);
 
     while (g_serverRunning) {
+        updatePollEvents();
         if (poll(&_pollfdParty[0], static_cast<nfds_t>(_pollfdParty.size()),
                  1000) == SYSCALL_ERROR) {
             cerr
@@ -111,12 +112,25 @@ void Server::pollAndAccept() {
                 << RESET << endl;
             break;
         } else {
-            // poll.h : #define POLLIN		0x001 = There is data to read
             if (_pollfdParty[0].revents & POLLIN) acceptNewClient();
         }
         processPollEvents();
     }
     closeBeforeExit();
+}
+
+void Server::updatePollEvents() {
+    std::map<int, Client>::iterator currentClientInstance;
+    for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
+         it != _pollfdParty.end(); it++) {
+        if ((*it).fd == _listeningSocketFD) continue;
+        currentClientInstance = findCurrentClientInstance((*it).fd);
+        if (currentClientInstance != _clientsParty.end()) {
+            (*it).events = POLLIN;
+            if ((*currentClientInstance).second.hasOutput())
+                (*it).events |= POLLOUT;
+        }
+    }
 }
 
 void Server::acceptNewClient() {
@@ -138,7 +152,6 @@ void Server::acceptNewClient() {
 
     cout << CL_LIGHT_BLUE
          << "Client port is : " << ntohs(newClientAddr.sin_port)
-         << "\nClient raw IP is : " << newClientAddr.sin_addr.s_addr
          << "\nClient IP is : " << convIP << RESET << endl;
     // Only args allowed by subject
     if (fcntl(clientSocket, F_SETFL, O_NONBLOCK) == -1) {
@@ -185,13 +198,8 @@ void Server::processPollEvents() {
         // POLLIN = There is data to read
         if ((*it).revents & POLLIN) {
             it = receiveAndSendToParsing((*it).fd, it);
-            // No fd has been closed, proceed normally
-            if (vecSize == _pollfdParty.size()) {
-                if ((*currentClientInstance).second.hasOutput()) {
-                    // Is the return necessary here ?
-                    it = sendOutBuffer((*it).fd, it, currentClientInstance);
-                }
-            }
+            if (vecSize != _pollfdParty.size()) it--;
+            continue;
         }
         // POLLERR = Error condition
         // POLLHUP = Hung up (Full list in poll.h)
@@ -199,23 +207,26 @@ void Server::processPollEvents() {
             cout << CL_RED_REVERT << "Debug - revents is not POLLIN : ["
                  << "]\n"
                  << RESET;
-            close((*it).fd);
+            it = removeClient((*it).fd);
+            it--;
+            continue;
+        }
+        // POLLOUT = There is data to write from the outBuffer
+        if ((*it).revents & POLLOUT) {
+            sendOutBuffer((*it).fd, currentClientInstance);
         }
         if (vecSize != _pollfdParty.size()) it--;
     }
 }
 
 //  Send the _outBuffer to the socket of the client
-//  and to remove the bytes that were already sent.
-std::vector<pollfd>::iterator Server::sendOutBuffer(
-    int clientSocket, std::vector<pollfd>::iterator currentPos,
-    std::map<int, Client>::iterator currentClientInstance) {
-    // Switch POLLOUT off
-    (*currentPos).events |= POLLOUT;
+//  and remove the bytes that were already sent.
+void Server::sendOutBuffer(
+    int clientSocket, std::map<int, Client>::iterator currentClientInstance) {
     const std::string& outBuff = (*currentClientInstance).second.getOutBuffer();
     int sizeToSend = outBuff.size();
 
-    int bytesSent = send(clientSocket, outBuff.c_str(), sizeToSend, 0);
+    ssize_t bytesSent = send(clientSocket, outBuff.c_str(), sizeToSend, 0);
     if (bytesSent == -1) {
         cerr << CL_RED
              << "Issue while sending outBuffer to Client : " << strerror(errno)
@@ -223,15 +234,12 @@ std::vector<pollfd>::iterator Server::sendOutBuffer(
     } else if (bytesSent != sizeToSend) {
         cerr << CL_RED << "Bytes missing while sending outBuffer to Client"
              << RESET << endl;
-        // What to do ? Erase the chars supposed to be sent ?
+        (*currentClientInstance)
+            .second.eraseOutBuffer(bytesSent);  // Erase the incomplete string
     } else {
         // Success
         (*currentClientInstance).second.eraseOutBuffer(bytesSent);
-        // Switch off POLLOUT
-        (*currentPos).events &= ~POLLOUT;
     }
-    // Is the return necessary ? Or can the function be void ?
-    return currentPos;
 }
 
 std::vector<pollfd>::iterator Server::receiveAndSendToParsing(
@@ -297,7 +305,6 @@ std::map<int, Client>::iterator Server::findCurrentClientInstance(
     int clientSocket) {
     std::map<int, Client>::iterator currentClientInstance =
         _clientsParty.find(clientSocket);
-    // Client not found (edge case, low probability) :
     if (currentClientInstance == _clientsParty.end())
         return _clientsParty.end();
     return currentClientInstance;
@@ -351,19 +358,24 @@ void Server::setUpNewSocket(int socketFDToAdd) {
 }
 
 std::vector<pollfd>::iterator Server::removeClient(int clientSocket) {
-    std::vector<pollfd>::iterator nextclientSocket;
+    // Functions by Jony
+    ServerState& current = getState();
+    current.removeClientFromAllChannels(clientSocket);
+
+    std::vector<pollfd>::iterator nextClientSocket;
+    nextClientSocket = _pollfdParty.end();
     // From struct _clientsParty
     _clientsParty.erase(clientSocket);
     // From struct _pollfdParty
     for (std::vector<pollfd>::iterator it = _pollfdParty.begin();
          it != _pollfdParty.end(); it++) {
         if ((*it).fd == clientSocket) {
-            nextclientSocket = _pollfdParty.erase(it);
+            nextClientSocket = _pollfdParty.erase(it);
             break;
         }
     }
     close(clientSocket);
-    return nextclientSocket;
+    return nextClientSocket;
 }
 
 // Close all opened sockets & FDs
@@ -389,7 +401,8 @@ void Server::queueMessage(int fd, const std::string& msg) {
 
 // return client nickname
 int Server::findFdByNickname(const std::string& nickname) {
-    for(std::map<int, Client>::iterator it = _clientsParty.begin(); it != _clientsParty.end(); ++it) {
+    for (std::map<int, Client>::iterator it = _clientsParty.begin();
+         it != _clientsParty.end(); ++it) {
         if (it->second.getNickname() == nickname) {
             return it->first;
         }
