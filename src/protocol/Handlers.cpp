@@ -285,6 +285,11 @@ static void handleKick(Server& server, Client& client, const Message& message) {
     server.getState().handlePart(targetFd, channelName);
 }
 
+static bool isAllowedBeforeRegistration(const std::string& command) {
+    return command == "PASS" || command == "NICK" || command == "USER" ||
+           command == "QUIT";
+}
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
@@ -301,6 +306,12 @@ void handleLine(Server& server, Client& client, const std::string& line) {
     const std::size_t numberOfRows = sizeof(commands) / sizeof(commands[0]);
     for (std::size_t i = 0; i < numberOfRows; i++) {
         if (message.command == commands[i].name) {
+            if (!client.isRegistered() &&
+                !isAllowedBeforeRegistration(message.command)) {
+                client.queue(numericReply(client, ERR_NOTREGISTERED,
+                                          ERR_NOTREGISTERED_MSG));
+                return;
+            }
             commands[i].handler(server, client, message);
             return;
         }
