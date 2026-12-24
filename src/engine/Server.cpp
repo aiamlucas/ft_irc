@@ -409,3 +409,9 @@ int Server::findFdByNickname(const std::string& nickname) {
     }
     return -1;
 }
+
+std::string Server::findNicknameByFd(int fd) {
+    std::map<int, Client>::iterator it = _clientsParty.find(fd);
+    if (it == _clientsParty.end()) return "";
+    return it->second.getNickname();
+}
