@@ -1,5 +1,6 @@
 #include "Handlers.hpp"
 
+#include <cctype>
 #include <cstddef>
 #include <set>
 #include <string>
@@ -115,14 +116,41 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
     sendChannelInfo(server, client, *channel);
 }
 
+static bool isValidNickname(const std::string& nickname) {
+    if (nickname.empty() || nickname.size() > MAX_NICK_LENGTH) return false;
+    const std::string specialChar = "[]\\`_^{|}";
+    for (std::size_t i = 0; i < nickname.size(); i++) {
+        unsigned char c = static_cast<unsigned char>(nickname[i]);
+        if (std::isalpha(c) ||
+            specialChar.find(nickname[i]) != std::string::npos)
+            continue;
+        if (i > 0 && (std::isdigit(c) || c == '-')) continue;
+        return false;
+    }
+    return true;
+}
+
 // message should be: NICK <nickname>
-static void handleNick(Server&, Client& client, const Message& message) {
+// replies: 431 (no nickname), 432 (bad nickname), 433 (already in use)
+static void handleNick(Server& server, Client& client, const Message& message) {
     if (message.params.empty()) {
         client.queue(
             numericReply(client, ERR_NONICKNAMEGIVEN, ERR_NONICKNAMEGIVEN_MSG));
         return;
     }
-    client.setNickname(message.params[0]);
+    const std::string nick = message.params[0];
+    if (!isValidNickname(nick)) {
+        client.queue(numericReply(client, ERR_ERRONEUSNICKNAME,
+                                  nick + " " ERR_ERRONEUSNICKNAME_MSG));
+        return;
+    }
+    const int foundFd = server.findFdByNickname(nick);
+    if (foundFd != -1 && foundFd != client.getFd()) {
+        client.queue(numericReply(client, ERR_NICKNAMEINUSE,
+                                  nick + " " ERR_NICKNAMEINUSE_MSG));
+        return;
+    }
+    client.setNickname(nick);
     welcomeIfRegistered(client);
 }
 
