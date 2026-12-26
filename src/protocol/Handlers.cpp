@@ -229,6 +229,52 @@ static void handleKick(Server& server, Client& client, const Message& message) {
     server.getState().handlePart(targetFd, channelName);
 }
 
+struct ModeContext {
+    Server& server;
+    Client& client;
+    Channel* channel;
+    std::string channelName;
+    bool adding;
+    std::string param;
+}
+
+static void modeInvite(const ModeContext& ctx) {
+    ctx.channel->setInviteOnly(ctx.adding);
+}
+
+static void modeTopic(const ModeContext& ctx) {
+    ctx.channel->setTopicRestricted(ctx.adding);
+}
+
+static void modeKey(const ModeContext& ctx) {
+    if (ctx.adding && !ctx.param.empty()) {
+        ctx.channel->setKey(ctx.param);
+    } else if (!ctx.adding) {
+        ctx.channel->setKey("");
+    }
+}
+
+static void modeLimit(const ModeContext& ctx) {
+    if (ctx.adding && !ctx.param.empty()) {
+        ctx.channel->setLimit(std::atoi(ctx.param.c_str()));
+    } else if (!ctx.adding) {
+        ctx.channel->setLimit(0);
+    }
+}
+
+static void modeOperator(const ModeContext& ctx) {
+    int targetFd = ctx.server.findFdByNickname(ctx.param);
+    if (targetFd != -1 && ctx.channel->isMember(targetFd)) {
+        if (ctx.adding) {
+            ctx.channel->addOperator(targetFd);
+        } else {
+            ctx.channel->removeOperator(targetFd);
+        }
+    } else {
+        ctx.client.queue(numericReply(ctx.client, ERR_NOSUCHNICK, ctx.param + " " ERR_NOSUCHNICK_MSG));
+    }
+}
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
