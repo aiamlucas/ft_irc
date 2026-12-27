@@ -291,11 +291,86 @@ static const ModeCommand modeCommand[] = {
     {'o', true, modeOperator},
 };
 
+// find the right command from the lookup table
+static const ModeCommand* findModeCommand(char c) {
+    const std::size_t n = sizeof(modeCommand) / sizeof(modeCommand[0]);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (modeCommand[i].mode == c) return &modeCommand[i];
+    }
+    return NULL;
+}
+
+// let other members know about the changes
+static void broadcastMode(Server &server, const ModeContext& ctx, char mode) {
+    std::string msg = ":" + ctx.client.prefix() + " MODE " + ctx.channelName + " " + (ctx.adding ? + "+" : "-") + mode;
+    if (!ctx.param.empty()) msg += " " + ctx.param;
+
+    std::vector<int> targets = ctx.channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+    for (size_t i = 0; i < targets.size(); ++i) {
+        server.queueMessage(targets[i], msg);
+    }
+}
+
+// MODE <#channel> <modeStr> [params...]
+static void handleMode(Server& server, Client& client, const Message& message) {
+    if (message.params.size() < 2) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "MODE " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string target = message.params[0];
+    std::string modeStr = message.params[1];
+
+    // channel modes
+    if (target.empty() || target[0] != '#') {
+        return;
+    }
+
+    Channel* channel = server.getState().getChannel(target);
+    if (!channel) {
+        client.queue(numericReply(client, ERR_NOSUCHCHANNEL, target + " " ERR_NOSUCHCHANNEL_MSG));
+        return;
+    }
+
+    bool adding = true; // if '+' true, - false
+    std::size_t paramIdx = 2; // from param 2, mode parameters
+
+    // parsing the mode string
+    for (std::size_t i = 0; i < modeStr.size(); ++i) {
+        char c = modeStr[i];
+        if (c == '+') { adding = true; continue; }
+        if (c == '-') { adding = false; continue; }
+
+        // lookup from table
+        const ModeCommand* cmd = findModeCommand(c);
+        if (!cmd) {
+            client.queue(numericReply(client, ERR_UNKONWNMODE, std::string(1, c) + " " ERR_UNKNOWNMODE_MSG));
+            continue;
+        }
+
+        // if mode needs param, we will get from params
+        std::string param;
+        if (cmd->needsParam) {
+            if (paramIdx >= message.params.size()) {
+                client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "MODE " ERR_NEEDMOREPARAMS_MSG));
+                return;
+            }
+            param = message.params[paramIdx++];
+        }
+
+        ModeContext ctx = {server,client, channel, target, adding, param};
+        cmd->handler(ctx);
+
+        // let others know about changes
+        broadcastMode(server, ctx, c);
+    }
+}
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
     {"PASS", handlePass}, {"USER", handleUser}, {"PRIVMSG", handlePrivmsg},
-    {"PART", handlePart}, {"KICK", handleKick},
+    {"PART", handlePart}, {"KICK", handleKick}, {"MODE", handleMode},
 };
 
 // finds the right command in the lookup table and calls its handler
