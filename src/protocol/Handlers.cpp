@@ -1,6 +1,7 @@
 #include "Handlers.hpp"
 
 #include <cstddef>
+#include <set>
 #include <string>
 
 #include "Client.hpp"
@@ -35,6 +36,53 @@ struct Command {
     Handler handler;
 };
 
+// when the client enters a channel
+//     - client gets the topic
+//     - client gets the names list
+// Ex: anna (operator) and pedro are in #42berlin and johnny joins, johnny
+// receives:
+// :oipoulette 331 johnny #42berlin :No topic is set
+// :oipoulette 353 johnny = #42berlin :@anna pedro johnny
+// :oipoulette 366 johnny #42berlin :End of /NAMES list
+static void sendChannelInfo(Server& server, Client& client, Channel& channel) {
+    const std::string name = channel.getName();
+    if (channel.getTopic().empty()) {
+        client.queue(
+            numericReply(client, RPL_NOTOPIC, name + " " RPL_NOTOPIC_MSG));
+    } else {
+        client.queue(
+            numericReply(client, RPL_TOPIC, name + " :" + channel.getTopic()));
+    }
+    std::string names;
+    const std::set<int>& members = channel.getMembers();
+    for (std::set<int>::const_iterator it = members.begin();
+         it != members.end(); ++it) {
+        if (!names.empty()) names += " ";  // all names separated by space
+        if (channel.isOperator(*it)) names += "@";
+        names += server.findNicknameByFd(*it);
+    }
+    client.queue(
+        numericReply(client, RPL_NAMREPLY, "= " + name + " :" + names));
+    client.queue(
+        numericReply(client, RPL_ENDOFNAMES, name + " " RPL_ENDOFNAMES_MSG));
+}
+
+// Channel name should start with '#'
+static bool isValidChannelName(const std::string& name) {
+    // channel cannot be only '#'
+    if (name.size() < 2 || name.size() > MAX_CHANNEL_LENGTH) return false;
+    if (name[0] != '#') return false;
+    for (std::size_t i = 0; i < name.size(); i++) {
+        unsigned char c = static_cast<unsigned char>(name[i]);
+        // c <= ' ' for space and invisible chars (CR, etc)
+        // Ascii 127 = DEL
+        // ',' separates channels: "JOIN #berlin,#sk8" would enter both
+        // channels, but a list is not supported in the current version
+        if (c <= ' ' || c == 127 || c == ',') return false;
+    }
+    return true;
+}
+
 // message should be: JOIN <#channel>
 static void handleJoin(Server& server, Client& client, const Message& message) {
     if (message.params.empty()) {
@@ -42,21 +90,29 @@ static void handleJoin(Server& server, Client& client, const Message& message) {
                                   "JOIN " ERR_NEEDMOREPARAMS_MSG));
         return;
     }
-    // TODO: find or create the channel, add the client, tell the other members
-    // that this client entered the channel
     std::string channelName = message.params[0];
 
-    server.getState().handleJoin(client.getFd(), channelName);
-
+    if (!isValidChannelName(channelName)) {
+        client.queue(numericReply(client, ERR_NOSUCHCHANNEL,
+                                  channelName + " " + ERR_NOSUCHCHANNEL_MSG));
+        return;
+    }
+    // already in the channel: nothing to do
     Channel* channel = server.getState().getChannel(channelName);
+    if (channel && channel->isMember(client.getFd())) return;
 
+    // find or create the channel and add the client
+    server.getState().handleJoin(client.getFd(), channelName);
+    channel = server.getState().getChannel(channelName);
+
+    // tell all members that the client entered the channel
     std::string joinMsg = ":" + client.prefix() + " JOIN " + channelName;
-
     std::vector<int> targets =
         channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
     for (size_t i = 0; i < targets.size(); i++) {
         server.queueMessage(targets[i], joinMsg);
     }
+    sendChannelInfo(server, client, *channel);
 }
 
 // message should be: NICK <nickname>

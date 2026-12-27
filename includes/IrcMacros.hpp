@@ -11,6 +11,7 @@
 #define MAX_LINE_LENGTH 510  // without "\r\n"
 #define MAX_PARAMS 15
 #define MAX_NICK_LENGTH 9
+#define MAX_CHANNEL_LENGTH 50  // with the '#'
 
 // Numeric Replies
 // registration (welcome block)
@@ -18,6 +19,12 @@
 #define RPL_YOURHOST "002"
 #define RPL_CREATED "003"
 #define RPL_MYINFO "004"
+
+// Channel status
+#define RPL_NOTOPIC "331"
+#define RPL_TOPIC "332"
+#define RPL_NAMREPLY "353"
+#define RPL_ENDOFNAMES "366"
 
 // numeric errors
 #define ERR_UNKNOWNCOMMAND "421"    // <command> :Unknown command
@@ -41,6 +48,8 @@
 #define RPL_CREATED_MSG ":This server was created " __DATE__
 #define RPL_MYINFO_MSG \
     SERVER_NAME " " SERVER_VERSION " " USER_MODES " " CHANNEL_MODES
+#define RPL_NOTOPIC_MSG ":No topic is set"
+#define RPL_ENDOFNAMES_MSG ":End of /NAMES list"
 
 // messages: errors
 #define ERR_UNKNOWNCOMMAND_MSG ":Unknown command"
