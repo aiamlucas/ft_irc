@@ -236,7 +236,7 @@ struct ModeContext {
     std::string channelName;
     bool adding;
     std::string param;
-}
+};
 
 static void modeInvite(const ModeContext& ctx) {
     ctx.channel->setInviteOnly(ctx.adding);
@@ -274,6 +274,22 @@ static void modeOperator(const ModeContext& ctx) {
         ctx.client.queue(numericReply(ctx.client, ERR_NOSUCHNICK, ctx.param + " " ERR_NOSUCHNICK_MSG));
     }
 }
+
+typedef void (*ModeHandler)(const ModeContext&);
+
+struct ModeCommand {
+    char mode;
+    bool needsParam;
+    ModeHandler handler;
+};
+
+static const ModeCommand modeCommand[] = {
+    {'i', false, modeInvite},
+    {'t', false, modeTopic},
+    {'k', true, modeKey},
+    {'l', true, modeLimit},
+    {'o', true, modeOperator},
+};
 
 // lookup table
 static const Command commands[] = {

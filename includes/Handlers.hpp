@@ -2,6 +2,7 @@
 #define HANDLERS_HPP
 
 #include <string>
+#include <cstdlib>
 
 class Client;  // forward declaration
 class Server;  // forward declaration
