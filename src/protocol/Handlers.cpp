@@ -139,18 +139,28 @@ static void handleNick(Server& server, Client& client, const Message& message) {
         return;
     }
     const std::string nick = message.params[0];
+    // too long or forbiden chars
     if (!isValidNickname(nick)) {
         client.queue(numericReply(client, ERR_ERRONEUSNICKNAME,
                                   nick + " " ERR_ERRONEUSNICKNAME_MSG));
         return;
     }
+    // allowed: nobody uses this nickname or is alredy mine
+    // otherwise: 433 (someone has the nickname)
     const int foundFd = server.findFdByNickname(nick);
     if (foundFd != -1 && foundFd != client.getFd()) {
         client.queue(numericReply(client, ERR_NICKNAMEINUSE,
                                   nick + " " ERR_NICKNAMEINUSE_MSG));
         return;
     }
+    const bool wasRegistered = client.isRegistered();
+    const std::string prefixBeforeChange = client.prefix();
     client.setNickname(nick);
+    if (wasRegistered) {
+        // after the login if the nick change, don't send the welcome again
+        client.queue(":" + prefixBeforeChange + " NICK " + nick);
+        return;
+    }
     welcomeIfRegistered(client);
 }
 
