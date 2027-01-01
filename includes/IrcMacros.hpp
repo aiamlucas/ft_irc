@@ -25,6 +25,7 @@
 #define RPL_TOPIC "332"
 #define RPL_NAMREPLY "353"
 #define RPL_ENDOFNAMES "366"
+#define RPL_CHANNELMODEIS "324"
 
 // numeric errors
 #define ERR_UNKNOWNCOMMAND "421"    // <command> :Unknown command
@@ -39,7 +40,7 @@
 #define ERR_NOSUCHNICK "401"
 #define ERR_NOSUCHCHANNEL "403"
 #define ERR_CHANOPRIVSNEEDED "482"
-#define ERR_UNKONWNMODE "472"
+#define ERR_UNKNOWNMODE "472"
 
 // messages: replies
 #define RPL_WELCOME_MSG ":Welcome to the IRC Network "

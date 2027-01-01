@@ -11,6 +11,7 @@
 #include "Parser.hpp"
 #include "Replies.hpp"
 #include "Server.hpp"
+#include "Utils.hpp"
 
 // sends the welcome block (001-004 and 422)
 // once the client finished the registration (password + nickname + username)
@@ -327,31 +328,40 @@ struct ModeContext {
     std::string param;
 };
 
-static void modeInvite(const ModeContext& ctx) {
+static bool modeInvite(const ModeContext& ctx) {
     ctx.channel->setInviteOnly(ctx.adding);
+    return true;
 }
 
-static void modeTopic(const ModeContext& ctx) {
+static bool modeTopic(const ModeContext& ctx) {
     ctx.channel->setTopicRestricted(ctx.adding);
+    return true;
 }
 
-static void modeKey(const ModeContext& ctx) {
+static bool modeKey(const ModeContext& ctx) {
     if (ctx.adding && !ctx.param.empty()) {
         ctx.channel->setKey(ctx.param);
+        return true;
     } else if (!ctx.adding) {
         ctx.channel->setKey("");
+        return true;
     }
+    return false;
 }
 
-static void modeLimit(const ModeContext& ctx) {
-    if (ctx.adding && !ctx.param.empty()) {
-        ctx.channel->setLimit(std::atoi(ctx.param.c_str()));
-    } else if (!ctx.adding) {
+static bool modeLimit(const ModeContext& ctx) {
+    if (!ctx.adding) {
         ctx.channel->setLimit(0);
+        return true;
     }
+    int limit;
+    if (!safeAtoi(ctx.param.c_str(), limit) || limit <= 0)
+        return false;
+    ctx.channel->setLimit(limit);
+    return true;
 }
 
-static void modeOperator(const ModeContext& ctx) {
+static bool modeOperator(const ModeContext& ctx) {
     int targetFd = ctx.server.findFdByNickname(ctx.param);
     if (targetFd != -1 && ctx.channel->isMember(targetFd)) {
         if (ctx.adding) {
@@ -359,12 +369,14 @@ static void modeOperator(const ModeContext& ctx) {
         } else {
             ctx.channel->removeOperator(targetFd);
         }
+        return true;
     } else {
         ctx.client.queue(numericReply(ctx.client, ERR_NOSUCHNICK, ctx.param + " " ERR_NOSUCHNICK_MSG));
     }
+    return false;
 }
 
-typedef void (*ModeHandler)(const ModeContext&);
+typedef bool (*ModeHandler)(const ModeContext&);
 
 struct ModeCommand {
     char mode;
@@ -402,13 +414,12 @@ static void broadcastMode(Server &server, const ModeContext& ctx, char mode) {
 
 // MODE <#channel> <modeStr> [params...]
 static void handleMode(Server& server, Client& client, const Message& message) {
-    if (message.params.size() < 2) {
+    if (message.params.empty()) {
         client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "MODE " ERR_NEEDMOREPARAMS_MSG));
         return;
     }
 
     std::string target = message.params[0];
-    std::string modeStr = message.params[1];
 
     // channel modes
     if (target.empty() || target[0] != '#') {
@@ -416,11 +427,24 @@ static void handleMode(Server& server, Client& client, const Message& message) {
     }
 
     Channel* channel = server.getState().getChannel(target);
-    if (!channel) {
-        client.queue(numericReply(client, ERR_NOSUCHCHANNEL, target + " " ERR_NOSUCHCHANNEL_MSG));
+        if (!channel->isOperator(client.getFd())) {
+        client.queue(numericReply(client, ERR_CHANOPRIVSNEEDED,
+                                  target + " " ERR_CHANOPRIVSNEEDED_MSG));
         return;
     }
 
+    if (message.params.size() == 1) {
+        std::string modes = "+";
+        if (channel->isInviteOnly()) modes += "i";
+        if (channel->isTopicRestricted()) modes += "t";
+        if (!channel->getKey().empty()) modes += "k";
+        if (channel->getLimit() > 0) modes += "l";
+        client.queue(numericReply(client, RPL_CHANNELMODEIS,
+                                    target + " " + modes));
+        return;
+    }
+
+    std::string modeStr = message.params[1];
     bool adding = true; // if '+' true, - false
     std::size_t paramIdx = 2; // from param 2, mode parameters
 
@@ -433,7 +457,7 @@ static void handleMode(Server& server, Client& client, const Message& message) {
         // lookup from table
         const ModeCommand* cmd = findModeCommand(c);
         if (!cmd) {
-            client.queue(numericReply(client, ERR_UNKONWNMODE, std::string(1, c) + " " ERR_UNKNOWNMODE_MSG));
+            client.queue(numericReply(client, ERR_UNKNOWNMODE, std::string(1, c) + " " ERR_UNKNOWNMODE_MSG));
             continue;
         }
 
@@ -448,10 +472,10 @@ static void handleMode(Server& server, Client& client, const Message& message) {
         }
 
         ModeContext ctx = {server,client, channel, target, adding, param};
-        cmd->handler(ctx);
-
-        // let others know about changes
-        broadcastMode(server, ctx, c);
+        if (cmd->handler(ctx)) {
+            // let others know about changes
+            broadcastMode(server, ctx, c); 
+        }
     }
 }
 

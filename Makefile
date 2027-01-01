@@ -44,6 +44,7 @@ TEST_HANDLERS_SRC  += src/engine/Client.cpp
 TEST_HANDLERS_SRC  += src/engine/Server.cpp
 TEST_HANDLERS_SRC  += src/domain/ServerState.cpp
 TEST_HANDLERS_SRC  += src/domain/Channel.cpp
+TEST_HANDLERS_SRC  += src/Utils.cpp
 
 TEST_HANDLERS_OBJ  =  $(TEST_HANDLERS_SRC:.cpp=.o)
 
