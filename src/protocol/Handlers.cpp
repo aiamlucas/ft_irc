@@ -11,6 +11,7 @@
 #include "Parser.hpp"
 #include "Replies.hpp"
 #include "Server.hpp"
+#include "Utils.hpp"
 
 // sends the welcome block (001-004 and 422)
 // once the client finished the registration (password + nickname + username)
@@ -318,11 +319,171 @@ static bool isAllowedBeforeRegistration(const std::string& command) {
            command == "QUIT";
 }
 
+struct ModeContext {
+    Server& server;
+    Client& client;
+    Channel* channel;
+    std::string channelName;
+    bool adding;
+    std::string param;
+};
+
+static bool modeInvite(const ModeContext& ctx) {
+    ctx.channel->setInviteOnly(ctx.adding);
+    return true;
+}
+
+static bool modeTopic(const ModeContext& ctx) {
+    ctx.channel->setTopicRestricted(ctx.adding);
+    return true;
+}
+
+static bool modeKey(const ModeContext& ctx) {
+    if (ctx.adding && !ctx.param.empty()) {
+        ctx.channel->setKey(ctx.param);
+        return true;
+    } else if (!ctx.adding) {
+        ctx.channel->setKey("");
+        return true;
+    }
+    return false;
+}
+
+static bool modeLimit(const ModeContext& ctx) {
+    if (!ctx.adding) {
+        ctx.channel->setLimit(0);
+        return true;
+    }
+    int limit;
+    if (!safeAtoi(ctx.param.c_str(), limit) || limit <= 0)
+        return false;
+    ctx.channel->setLimit(limit);
+    return true;
+}
+
+static bool modeOperator(const ModeContext& ctx) {
+    int targetFd = ctx.server.findFdByNickname(ctx.param);
+    if (targetFd != -1 && ctx.channel->isMember(targetFd)) {
+        if (ctx.adding) {
+            ctx.channel->addOperator(targetFd);
+        } else {
+            ctx.channel->removeOperator(targetFd);
+        }
+        return true;
+    } else {
+        ctx.client.queue(numericReply(ctx.client, ERR_NOSUCHNICK, ctx.param + " " ERR_NOSUCHNICK_MSG));
+    }
+    return false;
+}
+
+typedef bool (*ModeHandler)(const ModeContext&);
+
+struct ModeCommand {
+    char mode;
+    bool needsParam;
+    ModeHandler handler;
+};
+
+static const ModeCommand modeCommand[] = {
+    {'i', false, modeInvite},
+    {'t', false, modeTopic},
+    {'k', true, modeKey},
+    {'l', true, modeLimit},
+    {'o', true, modeOperator},
+};
+
+// find the right command from the lookup table
+static const ModeCommand* findModeCommand(char c) {
+    const std::size_t n = sizeof(modeCommand) / sizeof(modeCommand[0]);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (modeCommand[i].mode == c) return &modeCommand[i];
+    }
+    return NULL;
+}
+
+// let other members know about the changes
+static void broadcastMode(Server &server, const ModeContext& ctx, char mode) {
+    std::string msg = ":" + ctx.client.prefix() + " MODE " + ctx.channelName + " " + (ctx.adding ? + "+" : "-") + mode;
+    if (!ctx.param.empty()) msg += " " + ctx.param;
+
+    std::vector<int> targets = ctx.channel->getBroadcastTargets(BROADCAST_EXCLUDE_NOBODY);
+    for (size_t i = 0; i < targets.size(); ++i) {
+        server.queueMessage(targets[i], msg);
+    }
+}
+
+// MODE <#channel> <modeStr> [params...]
+static void handleMode(Server& server, Client& client, const Message& message) {
+    if (message.params.empty()) {
+        client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "MODE " ERR_NEEDMOREPARAMS_MSG));
+        return;
+    }
+
+    std::string target = message.params[0];
+
+    // channel modes
+    if (target.empty() || target[0] != '#') {
+        return;
+    }
+
+    Channel* channel = server.getState().getChannel(target);
+        if (!channel->isOperator(client.getFd())) {
+        client.queue(numericReply(client, ERR_CHANOPRIVSNEEDED,
+                                  target + " " ERR_CHANOPRIVSNEEDED_MSG));
+        return;
+    }
+
+    if (message.params.size() == 1) {
+        std::string modes = "+";
+        if (channel->isInviteOnly()) modes += "i";
+        if (channel->isTopicRestricted()) modes += "t";
+        if (!channel->getKey().empty()) modes += "k";
+        if (channel->getLimit() > 0) modes += "l";
+        client.queue(numericReply(client, RPL_CHANNELMODEIS,
+                                    target + " " + modes));
+        return;
+    }
+
+    std::string modeStr = message.params[1];
+    bool adding = true; // if '+' true, - false
+    std::size_t paramIdx = 2; // from param 2, mode parameters
+
+    // parsing the mode string
+    for (std::size_t i = 0; i < modeStr.size(); ++i) {
+        char c = modeStr[i];
+        if (c == '+') { adding = true; continue; }
+        if (c == '-') { adding = false; continue; }
+
+        // lookup from table
+        const ModeCommand* cmd = findModeCommand(c);
+        if (!cmd) {
+            client.queue(numericReply(client, ERR_UNKNOWNMODE, std::string(1, c) + " " ERR_UNKNOWNMODE_MSG));
+            continue;
+        }
+
+        // if mode needs param, we will get from params
+        std::string param;
+        if (cmd->needsParam) {
+            if (paramIdx >= message.params.size()) {
+                client.queue(numericReply(client, ERR_NEEDMOREPARAMS, "MODE " ERR_NEEDMOREPARAMS_MSG));
+                return;
+            }
+            param = message.params[paramIdx++];
+        }
+
+        ModeContext ctx = {server,client, channel, target, adding, param};
+        if (cmd->handler(ctx)) {
+            // let others know about changes
+            broadcastMode(server, ctx, c); 
+        }
+    }
+}
+
 // lookup table
 static const Command commands[] = {
     {"JOIN", handleJoin}, {"NICK", handleNick}, {"PING", handlePing},
     {"PASS", handlePass}, {"USER", handleUser}, {"PRIVMSG", handlePrivmsg},
-    {"PART", handlePart}, {"KICK", handleKick},
+    {"PART", handlePart}, {"KICK", handleKick}, {"MODE", handleMode},
 };
 
 // finds the right command in the lookup table and calls its handler
